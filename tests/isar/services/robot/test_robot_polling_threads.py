@@ -4,7 +4,7 @@ from threading import Event as ThreadEvent
 from pytest_mock import MockerFixture
 
 from isar.config.settings import settings
-from isar.models.events import EmptyMessage, Event, RobotAsyncEvents
+from isar.models.events import AsyncEvents, EmptyMessage, Event
 from isar.robot.robot_battery import RobotBatteryThread
 from isar.robot.robot_status import RobotStatusThread
 from robot_interface.models.exceptions.robot_exceptions import (
@@ -133,7 +133,7 @@ def test_status_thread_publishes_changes_without_duplicates(
     robot = StubRobot()
     mocker.patch.object(robot, "robot_status", side_effect=statuses)
 
-    async_events = RobotAsyncEvents()
+    async_events = AsyncEvents()
     trigger_spy = mocker.spy(async_events.robot_status_update, "trigger_event")
     observed: list[tuple[RobotStatus | None, int]] = []
 
@@ -170,7 +170,7 @@ def test_status_thread_recovers_after_robot_exception(
         robot, "robot_status", side_effect=[error, RobotStatus.Available]
     )
 
-    async_events = RobotAsyncEvents()
+    async_events = AsyncEvents()
     observed: list[RobotStatus | None] = []
 
     signal_exit = _SyncSignalExit(

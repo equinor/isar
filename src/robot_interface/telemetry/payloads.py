@@ -61,6 +61,12 @@ class RobotInfoPayload(BaseModel):
     timestamp: datetime
 
 
+class MissionQueuePayload(BaseModel):
+    isar_id: str
+    robot_name: str
+    mission_queue_ids: list[str]
+
+
 class MissionPayload(BaseModel):
     isar_id: str
     robot_name: str

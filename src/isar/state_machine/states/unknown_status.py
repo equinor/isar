@@ -11,7 +11,7 @@ state: StateDef[None] = StateDef(
     name=States.UnknownStatus,
     handlers=lambda: (
         EventHandler(
-            event=lambda e: e.robot_async_events.robot_status_update,
+            event=lambda e: e.async_events.robot_status_update,
             branches=(
                 Branch(
                     Home.transition,

@@ -1,6 +1,5 @@
 import isar.state_machine.states.intervention_needed as InterventionNeeded
 import isar.state_machine.states.monitor as Monitor
-from isar.apis.models.models import MissionStartResponse
 from isar.models.events import EmptyMessage
 from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
@@ -37,21 +36,13 @@ state: StateDef[Mission] = StateDef(
 )
 
 
-transition_and_stop_return_home_and_respond_to_api: TransitionDef[Mission, Mission] = (
-    TransitionDef(
-        state,
-        forward_transition_parameter,
-        side_effects=(
-            TransitionEffect(
-                OutputEvent.robot_request(lambda a: a.stop_mission),
-                lambda _: EmptyMessage(),
-            ),
-            TransitionEffect(
-                OutputEvent.api_response(lambda a: a.start_mission),
-                lambda mission: MissionStartResponse(
-                    mission_id=mission.id, mission_started=True
-                ),
-            ),
+transition_and_stop_return_home: TransitionDef[Mission, Mission] = TransitionDef(
+    state,
+    forward_transition_parameter,
+    side_effects=(
+        TransitionEffect(
+            OutputEvent.robot_request(lambda a: a.stop_mission),
+            lambda _: EmptyMessage(),
         ),
-    )
+    ),
 )

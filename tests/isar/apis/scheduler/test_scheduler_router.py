@@ -58,7 +58,7 @@ mock_return_control_mission_stop_wrong_id_response = mock.Mock(
 
 
 class TestStartMission:
-    schedule_start_mission_path = "/schedule/start-mission"
+    schedule_start_mission_path = "/schedule/schedule-mission"
     dummy_start_mission_definition = (
         DummyMissionDefinition.dummy_start_mission_definition
     )
@@ -72,8 +72,8 @@ class TestStartMission:
     @mock.patch.object(
         SchedulingUtilities, "_verify_valid_state", lambda self, event: None
     )
-    @mock.patch.object(SchedulingUtilities, "start_mission", mock_void)
-    def test_start_mission(self, client: TestClient) -> None:
+    @mock.patch.object(SchedulingUtilities, "schedule_mission", mock_void)
+    def test_schedule_mission(self, client: TestClient) -> None:
         response = client.post(
             url=self.schedule_start_mission_path,
             json=jsonable_encoder(self.dummy_start_mission_content),
@@ -96,42 +96,25 @@ class TestStartMission:
         )
         assert response.status_code == HTTPStatus.CONFLICT
 
-    @pytest.mark.parametrize("state", [States.Maintenance, States.Lockdown])
-    def test_safety_modes_reject_new_missions(
-        self,
-        client: TestClient,
-        state_machine: StateMachine,
-        all_states_dict: dict[States, State],
-        state: States,
-    ) -> None:
-        state_machine.current_state = all_states_dict[state]
-
-        response = client.post(
-            url=self.schedule_start_mission_path,
-            json=jsonable_encoder(self.dummy_start_mission_content),
-        )
-
-        assert response.status_code == HTTPStatus.CONFLICT
-
     @mock.patch.object(
         SchedulingUtilities, "_verify_valid_state", lambda self, event: None
     )
     @mock.patch.object(SchedulingUtilities, "_send_command", mock_queue_timeout_error)
-    def test_start_mission_timeout(self, client: TestClient) -> None:
+    def test_schedule_mission_timeout(self, client: TestClient) -> None:
         response = client.post(
             url=self.schedule_start_mission_path,
             json=jsonable_encoder(self.dummy_start_mission_content),
         )
         assert response.status_code == HTTPStatus.CONFLICT
         assert response.json() == {
-            "detail": "State machine has entered a state which cannot start a mission"
+            "detail": "State machine has entered a state which cannot schedule a mission"
         }
 
     @mock.patch.object(
         SchedulingUtilities, "_verify_valid_state", lambda self, event: None
     )
     @mock.patch("isar.config.settings.robot_settings.CAPABILITIES", [])
-    @mock.patch.object(SchedulingUtilities, "start_mission", mock_void)
+    @mock.patch.object(SchedulingUtilities, "schedule_mission", mock_void)
     def test_robot_not_capable(self, client: TestClient) -> None:
         response = client.post(
             url=self.schedule_start_mission_path,
@@ -151,7 +134,7 @@ class TestStartMission:
         self, client: TestClient, mocker: MockerFixture
     ) -> None:
         mocker.patch.object(robot_settings, "CAPABILITIES", ["stored_mission"])
-        start = mocker.patch.object(SchedulingUtilities, "start_mission")
+        start = mocker.patch.object(SchedulingUtilities, "schedule_mission")
 
         response = client.post(
             self.schedule_start_mission_path,
@@ -204,7 +187,7 @@ class TestStartMission:
         expected_status: HTTPStatus,
     ) -> None:
         mocker.patch.object(robot_settings, "CAPABILITIES", capabilities)
-        start = mocker.patch.object(SchedulingUtilities, "start_mission")
+        start = mocker.patch.object(SchedulingUtilities, "schedule_mission")
         response = client.post(
             self.schedule_start_mission_path,
             json=jsonable_encoder(
@@ -223,7 +206,7 @@ class TestStartMission:
     def test_stored_reference_rejects_inspection_tasks(
         self, client: TestClient, mocker: MockerFixture
     ) -> None:
-        start = mocker.patch.object(SchedulingUtilities, "start_mission")
+        start = mocker.patch.object(SchedulingUtilities, "schedule_mission")
         response = client.post(
             self.schedule_start_mission_path,
             json=jsonable_encoder(

@@ -41,7 +41,7 @@ class OutputEvent[T]:
     def clear_robot_status() -> OutputEvent[None]:
         def clear(events: Events) -> Callable[[None], None]:
             def run(_: None) -> None:
-                events.robot_async_events.robot_status_update.clear_event()
+                events.async_events.robot_status_update.clear_event()
 
             return run
 
