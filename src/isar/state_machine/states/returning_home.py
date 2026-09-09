@@ -44,10 +44,10 @@ state: StateDef[int] = StateDef(
             ),
         ),
         EventHandler(
-            event=lambda e: e.api_requests.start_mission.request,
+            event=lambda e: e.async_events.mission_ready,
             branches=(
                 Branch(
-                    StoppingReturnHome.transition_and_stop_return_home_and_respond_to_api,
+                    StoppingReturnHome.transition_and_stop_return_home,
                     forward_event,
                 ),
             ),
@@ -57,7 +57,7 @@ state: StateDef[int] = StateDef(
             branches=(Branch(Home.transition),),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.battery_below_mission_threshold,
+            event=lambda e: e.async_events.battery_below_mission_threshold,
             branches=(Branch(GoingToRecharging.transition_with_existing_return_home),),
         ),
         EventHandler(

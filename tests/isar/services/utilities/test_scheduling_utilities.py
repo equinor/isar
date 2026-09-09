@@ -67,12 +67,7 @@ def test_state_machine_ready_to_receive_mission(
     all_states = list(all_states_dict.keys())
 
     event_mappings: dict[APIEvent, list[States]] = {
-        api_events.start_mission: [
-            States.Home,
-            States.AwaitNextMission,
-            States.ReturningHome,
-            States.ReturnHomePaused,
-        ],
+        api_events.schedule_mission: all_states,
         api_events.stop_mission: [
             States.Monitor,
             States.GoingToRechargingWithMission,
@@ -149,10 +144,10 @@ CommandCase = tuple[
 ]
 
 COMMAND_CASES: dict[str, CommandCase] = {
-    "start_mission": (
-        lambda s: s.start_mission(DummyMissionDefinition.default_mission),
-        lambda e: e.start_mission,
-        MissionStartResponse(mission_started=True),
+    "schedule_mission": (
+        lambda s: s.schedule_mission(DummyMissionDefinition.default_mission),
+        lambda e: e.schedule_mission,
+        MissionStartResponse(mission_scheduled=True),
     ),
     "pause_mission": (
         lambda s: s.pause_mission(),
