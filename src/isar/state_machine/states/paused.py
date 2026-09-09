@@ -35,7 +35,7 @@ state: StateDef[str] = StateDef(
             ),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.battery_below_mission_threshold,
+            event=lambda e: e.async_events.battery_below_mission_threshold,
             branches=(
                 Branch(
                     StoppingGoToRecharge.transition_and_stop_mission,

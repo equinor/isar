@@ -10,11 +10,11 @@ state: StateDef[None] = StateDef(
     name=States.Recharging,
     handlers=lambda: (
         EventHandler(
-            event=lambda e: e.robot_async_events.battery_above_recharge_threshold,
+            event=lambda e: e.async_events.battery_above_recharge_threshold,
             branches=(Branch(Home.transition),),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.robot_status_update,
+            event=lambda e: e.async_events.robot_status_update,
             branches=(
                 Branch(
                     Offline.transition,

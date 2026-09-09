@@ -66,6 +66,7 @@ def running_mission(
     scheduling_utilities: SchedulingUtilities,
     mocker: MockerFixture,
 ) -> StateMachineThreadMock:
+    mocker.patch.object(settings, "MISSION_QUEUE_REFRESH_INTERVAL", 0.01)
     mocker.patch.object(StubRobot, "robot_status", return_value=RobotStatus.Home)
     mocker.patch.object(
         StubRobot, "mission_status", return_value=MissionStatus.InProgress
@@ -73,7 +74,7 @@ def running_mission(
     state_machine_thread_with_db.start()
     robot_service_thread.start()
     wait_until(
-        lambda: state_machine_thread_with_db.state_machine.events.robot_async_events.robot_status_update.check()
+        lambda: state_machine_thread_with_db.state_machine.events.async_events.robot_status_update.check()
         == RobotStatus.Home,
         timeout=10.0,
     )
@@ -82,7 +83,7 @@ def running_mission(
         lambda: state_machine_thread_with_db.state_machine.current_state.name
         == States.Home
     )
-    scheduling_utilities.start_mission(
+    scheduling_utilities.schedule_mission(
         DummyMissionDefinition.default_mission.model_copy(deep=True)
     )
     wait_until(
@@ -152,7 +153,7 @@ def test_release_maintenance_mode(
     state_machine_thread_with_db.start()
     robot_service_thread.start()
     wait_until(
-        lambda: state_machine_thread_with_db.state_machine.events.robot_async_events.robot_status_update.check()
+        lambda: state_machine_thread_with_db.state_machine.events.async_events.robot_status_update.check()
         == RobotStatus.Home,
         timeout=10.0,
     )

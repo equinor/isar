@@ -35,13 +35,13 @@ state: StateDef[AbortedMission] = StateDef(
     name=States.RechargingWithMission,
     handlers=lambda: (
         EventHandler(
-            event=lambda e: e.robot_async_events.battery_above_recharge_threshold,
+            event=lambda e: e.async_events.battery_above_recharge_threshold,
             branches=(
                 Branch(Monitor.transition_and_start_mission, forward_state_parameter),
             ),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.robot_status_update,
+            event=lambda e: e.async_events.robot_status_update,
             branches=(
                 Branch(
                     Offline.transition,

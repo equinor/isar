@@ -25,10 +25,10 @@ state: StateDef[None] = StateDef(
     name=States.Home,
     handlers=lambda: (
         EventHandler(
-            event=lambda e: e.api_requests.start_mission.request,
+            event=lambda e: e.async_events.mission_ready,
             branches=(
                 Branch(
-                    Monitor.transition_and_start_mission_and_respond_to_api,
+                    Monitor.transition_and_start_mission,
                     forward_event,
                 ),
             ),
@@ -42,7 +42,7 @@ state: StateDef[None] = StateDef(
             ),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.robot_status_update,
+            event=lambda e: e.async_events.robot_status_update,
             branches=(
                 Branch(
                     AwaitNextMission.transition,
@@ -67,7 +67,7 @@ state: StateDef[None] = StateDef(
             branches=(Branch(Lockdown.transition_and_respond_to_api),),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.battery_below_mission_threshold,
+            event=lambda e: e.async_events.battery_below_mission_threshold,
             branches=(Branch(Recharging.transition),),
         ),
         EventHandler(

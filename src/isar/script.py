@@ -14,6 +14,7 @@ from isar.models.events import Events
 from isar.modules import ApplicationContainer, get_injector
 from isar.robot.robot_inspection_service import RobotInspectionService
 from isar.robot.robot_service import RobotService
+from isar.services.mission_queue.mission_queue_service import MissionQueueService
 from isar.services.service_connections.mqtt.mqtt_client import MqttClient
 from isar.services.service_connections.mqtt.robot_info_publisher import (
     RobotInfoPublisher,
@@ -72,6 +73,7 @@ def print_startup_info() -> None:
 
 def _start_threads(
     injector: ApplicationContainer,
+    mission_queue_service: MissionQueueService,
     threads: list[Thread],
     service_threads: list[Thread],
     telemetry_threads: list[MqttTelemetryPublisher],
@@ -102,6 +104,10 @@ def _start_threads(
     inspection_service_thread.start()
     threads.append(inspection_service_thread)
     service_threads.append(inspection_service_thread)
+
+    mission_queue_service.start()
+    threads.append(mission_queue_service)
+    service_threads.append(mission_queue_service)
 
     robot_service_thread: Thread = Thread(
         target=robot_service.run, name="Robot service", daemon=True
@@ -171,6 +177,7 @@ def start() -> None:
     state_machine: StateMachine = injector.state_machine()
     robot_service: RobotService = injector.robot_service()
     inspection_service: RobotInspectionService = injector.inspection_service()
+    mission_queue_service: MissionQueueService = MissionQueueService(injector.events())
     threads: list[Thread] = []
     service_threads: list[Thread] = []
     telemetry_threads: list[MqttTelemetryPublisher] = []
@@ -181,7 +188,9 @@ def start() -> None:
 
     exit_code = 0
     try:
-        _start_threads(injector, threads, service_threads, telemetry_threads)
+        _start_threads(
+            injector, mission_queue_service, threads, service_threads, telemetry_threads
+        )
         signal.signal(signal.SIGTERM, request_shutdown)
         signal.signal(signal.SIGINT, request_shutdown)
 
@@ -199,6 +208,7 @@ def start() -> None:
     finally:
         api.server.should_exit = True
         state_machine.terminate()
+        mission_queue_service.stop()
         robot_service.stop()
         inspection_service.stop()
         for thread in service_threads:
