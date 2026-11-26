@@ -28,6 +28,7 @@ stateDiagram
     Home --> Lockdown: api-send_to_lockdown-request
     Home --> Recharging: battery_below_mission_threshold
     Home --> Maintenance: api-set_maintenance_mode-request
+    Home --> RobotUpdate: api-update_exclusion_polygons-request
     InterventionNeeded --> ReturningHome: api-return_home-request
     InterventionNeeded --> UnknownStatus: api-release_intervention_needed-request
     InterventionNeeded --> Maintenance: api-set_maintenance_mode-request
@@ -106,3 +107,5 @@ stateDiagram
     UnknownStatus --> Maintenance: robot_status_update
     UnknownStatus --> InterventionNeeded: robot_status_update
     UnknownStatus --> Maintenance: api-set_maintenance_mode-request
+    RobotUpdate --> Home: robot-update_exclusion_polygons-success
+    RobotUpdate --> InterventionNeeded: robot-update_exclusion_polygons-failure
