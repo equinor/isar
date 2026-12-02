@@ -61,12 +61,6 @@ class RobotInfoPayload(BaseModel):
     timestamp: datetime
 
 
-class RobotHeartbeatPayload(BaseModel):
-    isar_id: str
-    robot_name: str
-    timestamp: datetime
-
-
 class MissionPayload(BaseModel):
     isar_id: str
     robot_name: str
