@@ -1,15 +1,12 @@
 from pydantic import BaseModel, Field, model_validator
 
-
-class Position2D(BaseModel):
-    x: float = Field(frozen=True)
-    y: float = Field(frozen=True)
+from robot_interface.models.mission.position2d import Position2d
 
 
 class Polygon(BaseModel):
     zmin: float = Field(frozen=True)
     zmax: float = Field(frozen=True)
-    positions: list[Position2D] = Field(default_factory=list, frozen=True)
+    positions: list[Position2d] = Field(default_factory=list, frozen=True)
 
     @model_validator(mode="after")
     def check_valid_z(self) -> Polygon:
