@@ -15,9 +15,6 @@ from isar.modules import ApplicationContainer, get_injector
 from isar.robot.robot_inspection_service import RobotInspectionService
 from isar.robot.robot_service import RobotService
 from isar.services.service_connections.mqtt.mqtt_client import MqttClient
-from isar.services.service_connections.mqtt.robot_heartbeat_publisher import (
-    RobotHeartbeatPublisher,
-)
 from isar.services.service_connections.mqtt.robot_info_publisher import (
     RobotInfoPublisher,
 )
@@ -138,18 +135,6 @@ def _start_threads(
     )
     robot_info_thread.start()
     threads.append(robot_info_thread)
-
-    robot_heartbeat_publisher: RobotHeartbeatPublisher = RobotHeartbeatPublisher(
-        mqtt_queue=events.mqtt_queue
-    )
-
-    robot_heartbeat_thread: Thread = Thread(
-        target=robot_heartbeat_publisher.run,
-        name="ISAR Robot Heartbeat Publisher",
-        daemon=True,
-    )
-    robot_heartbeat_thread.start()
-    threads.append(robot_heartbeat_thread)
 
     telemetry_params: list[TelemetryParameters] = (
         robot_interface.get_telemetry_publishers()

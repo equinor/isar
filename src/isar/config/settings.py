@@ -60,7 +60,6 @@ class Settings(BaseSettings):
     UPLOAD_FAILURE_MAX_WAIT: int = Field(default=60)
 
     # ISAR telemetry intervals
-    ROBOT_HEARTBEAT_PUBLISH_INTERVAL: float = Field(default=1)
     ROBOT_INFO_PUBLISH_INTERVAL: float = Field(default=30)
     ROBOT_API_BATTERY_POLL_INTERVAL: float = Field(default=5)
     ROBOT_API_STATUS_POLL_INTERVAL: float = Field(default=5)
@@ -194,16 +193,12 @@ class Settings(BaseSettings):
         default="inspection_value", validate_default=True
     )
     TOPIC_ISAR_ROBOT_INFO: str = Field(default="robot_info", validate_default=True)
-    TOPIC_ISAR_ROBOT_HEARTBEAT: str = Field(
-        default="robot_heartbeat", validate_default=True
-    )
     TOPIC_ISAR_STARTUP: str = Field(default="startup", validate_default=True)
     TOPIC_ISAR_INTERVENTION_NEEDED: str = Field(
         default="intervention_needed", validate_default=True
     )
 
     # List of MQTT Topics Expiry
-    MQTT_ROBOT_HEARTBEAT_EXPIRY: int = Field(default=5)
     MQTT_TELEMETRY_EXPIRY: int = Field(default=10)
     MQTT_MISSION_TASK_AND_STATUS_EXPIRY: int = Field(default=86400)
 
@@ -227,7 +222,6 @@ class Settings(BaseSettings):
         "TOPIC_ISAR_MISSION",
         "TOPIC_ISAR_TASK",
         "TOPIC_ISAR_ROBOT_INFO",
-        "TOPIC_ISAR_ROBOT_HEARTBEAT",
         "TOPIC_ISAR_INSPECTION_RESULT",
         "TOPIC_ISAR_INSPECTION_VALUE",
         "TOPIC_ISAR_STARTUP",
