@@ -7,16 +7,16 @@ from fastapi.testclient import TestClient
 
 from isar.models.events import EventTimeoutError
 from isar.services.utilities.scheduling_utilities import SchedulingUtilities
-from robot_interface.models.mission.polygon import Polygon, Position2D
+from robot_interface.models.mission.polygon import Polygon, Position2d
 
 dummy_polygon: Polygon = Polygon(
     zmin=0.0,
     zmax=1.0,
     positions=[
-        Position2D(x=0.0, y=0.0),
-        Position2D(x=1.0, y=0.0),
-        Position2D(x=1.0, y=1.0),
-        Position2D(x=0.0, y=1.0),
+        Position2d(x=0.0, y=0.0),
+        Position2d(x=1.0, y=0.0),
+        Position2d(x=1.0, y=1.0),
+        Position2d(x=0.0, y=1.0),
     ],
 )
 
