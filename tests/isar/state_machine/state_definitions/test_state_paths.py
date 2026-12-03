@@ -5,7 +5,7 @@ from collections.abc import Callable
 import pytest
 
 from isar.models.events import Event, Events, RobotActionEvent
-from isar.state_machine.state_machine import Edge, collect_edges
+from isar.state_machine.state_machine import Edge, collect_edges, collect_handlers
 from isar.state_machine.states_enum import States
 from tests.isar.state_machine.state_definitions.state_machine_driver import (
     StateMachineDriver,
@@ -72,6 +72,10 @@ def test_behaviour_cases_cover_every_branch(
         (e.source, e.trigger.name, e.target)
         for e in collect_edges(events)
         if isinstance(e.trigger, Event)
+    } | {
+        (h.state, h.event.name, h.state)
+        for h in collect_handlers(events)
+        if not h.branches
     }
     assert declared <= observed, sorted(declared - observed)
 
@@ -139,14 +143,12 @@ def test_every_robot_action_request_target_handles_outcomes(
     events: Events,
 ) -> None:
     edges = collect_edges(events)
+    handlers = collect_handlers(events)
     actions = {
         name: action
         for name, action in vars(events.action_requests).items()
         if isinstance(action, RobotActionEvent)
     }
-    # Resuming a paused return-home into GoingToLockdown intentionally stays in
-    # GoingToLockdown on resume_mission.success and waits for return_home outcomes.
-    allowed_ignored_success = {("resume_mission", States.GoingToLockdown)}
 
     missing: list[str] = []
     for name, action in actions.items():
@@ -155,13 +157,10 @@ def test_every_robot_action_request_target_handles_outcomes(
         }
         assert targets, f"No state transition requests action_requests.{name}"
         for target in sorted(targets, key=lambda state: state.name):
-            handled_triggers = {edge.trigger for edge in edges if edge.source == target}
+            handled_triggers = {h.event for h in handlers if h.state == target}
             if action.failure not in handled_triggers:
                 missing.append(f"{target.name} does not handle {action.failure.name}")
-            if (
-                action.success not in handled_triggers
-                and (name, target) not in allowed_ignored_success
-            ):
+            if action.success not in handled_triggers:
                 missing.append(f"{target.name} does not handle {action.success.name}")
 
     assert not missing, "\n".join(missing)

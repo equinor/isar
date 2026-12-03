@@ -212,6 +212,13 @@ class Edge:
     effects: tuple[Callable[[Any], None], ...]
 
 
+@dataclass(frozen=True)
+class Handler:
+    state: States
+    event: Event[Any]
+    branches: tuple[Branch[Any, Any, Any], ...]
+
+
 def _entry_names(modules: Iterable[ModuleType]) -> dict[int, str]:
     return {
         id(value): f"{value.state_definition.name.name}.{attribute}"
@@ -261,6 +268,21 @@ def collect_edges(
                 )
 
     return edges
+
+
+def collect_handlers(
+    events: Events, modules: Iterable[ModuleType] = STATE_MODULES
+) -> list[Handler]:
+    """Builds every event handler from the state definitions, without running any handlers."""
+    return [
+        Handler(
+            state=module.state.name,
+            event=handler.event(events),
+            branches=handler.branches,
+        )
+        for module in modules
+        for handler in module.state.handlers()
+    ]
 
 
 def adjacency(edges: Iterable[Edge]) -> dict[States, set[States]]:
