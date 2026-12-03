@@ -25,6 +25,10 @@ state: StateDef[None] = StateDef(
             ),
         ),
         EventHandler(
+            event=lambda e: e.action_requests.return_home.success,
+            branches=(Branch(Lockdown.transition),),
+        ),
+        EventHandler(
             event=lambda e: e.action_requests.resume_mission.failure,
             branches=(
                 Branch(
@@ -34,8 +38,8 @@ state: StateDef[None] = StateDef(
             ),
         ),
         EventHandler(
-            event=lambda e: e.action_requests.return_home.success,
-            branches=(Branch(Lockdown.transition),),
+            event=lambda e: e.action_requests.resume_mission.success,
+            branches=(),
         ),
     ),
 )

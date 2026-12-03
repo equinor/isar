@@ -460,6 +460,9 @@ def state_cases(events: Events) -> list[StateCases]:
                     States.InterventionNeeded,
                     mqtt=[intervention("Failed to resume return to home mission")],
                 ),
+                events.action_requests.resume_mission.success: Expect(
+                    EMPTY, States.GoingToLockdown
+                ),
             },
         ),
         StateCases(
