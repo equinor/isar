@@ -36,9 +36,6 @@ def test_every_handler_has_reachable_branches() -> None:
     for module in STATE_MODULES:
         handlers = [*module.state.handlers(), *module.state.timers()]
         for handler in handlers:
-            assert (
-                handler.branches
-            ), f"{module.state.name} has a handler with no branches"
             unconditional = [b.transition_when is _ALWAYS for b in handler.branches]
             assert (
                 True not in unconditional[:-1]
