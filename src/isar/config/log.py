@@ -1,6 +1,7 @@
 import logging
 import logging.config
 import os
+import sys
 from importlib.resources import as_file, files
 from typing import Any
 
@@ -23,42 +24,33 @@ def setup_loggers() -> None:
             log_name = env_var.split("_LOG_LEVEL")[0].lower()
             env_log_levels[log_name] = value.upper()
 
-    handlers = []
+    console_handler = None
     if settings.LOG_HANDLER_LOCAL_ENABLED:
-        handlers.append(
-            configure_console_handler(log_config=log_config, settings=settings)
+        console_handler = configure_console_handler(
+            log_config=log_config, settings=settings
         )
+        logging.getLogger().addHandler(console_handler)
 
-    for log_handler in handlers:
-        for logger_name, logger_config in log_config["loggers"].items():
-            logger = logging.getLogger(logger_name)
-            logger.addHandler(log_handler)
-            if "level" in logger_config:
-                logger.setLevel(logger_config["level"])
-            if logger_name in env_log_levels:
-                logger.setLevel(env_log_levels[logger_name])
-        root_logger = logging.getLogger()
-        root_logger.addHandler(log_handler)
-        if "level" in log_config.get("root", {}):
-            root_logger.setLevel(log_config["root"]["level"])
-
-        # Attach robot package logger
-        robot_logger = logging.getLogger(settings.ROBOT_PACKAGE)
-        robot_logger.addHandler(log_handler)
-        robot_logger.propagate = False
-        if not robot_logger.level:
-            robot_logger.setLevel(logging.INFO)
+    for logger_name in log_config["loggers"]:
+        logger = logging.getLogger(logger_name)
+        if logger_name in env_log_levels:
+            logger.setLevel(env_log_levels[logger_name])
+        if console_handler is not None:
+            logger.addHandler(console_handler)
 
 
 def load_log_config() -> dict[str, Any]:
     source = files("isar").joinpath("config").joinpath("logging.conf")
     with as_file(source) as file_path, open(file_path) as f:
         log_config = yaml.safe_load(f)
+    log_config["loggers"].setdefault(
+        settings.ROBOT_PACKAGE, {"level": "INFO", "handlers": [], "propagate": False}
+    )
     return log_config
 
 
 def configure_console_handler(log_config: dict, settings: Settings) -> logging.Handler:
-    handler = logging.StreamHandler()
+    handler = logging.StreamHandler(sys.stdout)
     handler.setLevel(log_config["root"]["level"])
     if settings.DEBUG_LOG_FORMATTER:
         handler.setFormatter(
