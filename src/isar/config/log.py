@@ -44,6 +44,7 @@ def setup_loggers() -> None:
 
         # Attach robot package logger
         robot_logger = logging.getLogger(settings.ROBOT_PACKAGE)
+        robot_logger.disabled = False
         robot_logger.addHandler(log_handler)
         robot_logger.propagate = False
         if not robot_logger.level:
