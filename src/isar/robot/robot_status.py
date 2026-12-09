@@ -27,10 +27,7 @@ class RobotStatusThread(Thread):
         return
 
     def run(self) -> None:
-        while not self.signal_exit.wait(0.01):
-
-            time.sleep(settings.ROBOT_API_STATUS_POLL_INTERVAL)
-
+        while not self.signal_exit.wait(settings.ROBOT_API_STATUS_POLL_INTERVAL):
             try:
                 self.last_robot_status_poll_time = time.time()
 
