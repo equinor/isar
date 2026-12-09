@@ -1,5 +1,4 @@
 import logging
-import time
 from threading import Event as ThreadEvent
 from threading import Thread
 
@@ -35,10 +34,7 @@ class RobotBatteryThread(Thread):
     def run(self) -> None:
         last_battery_value: float = 100.0
 
-        while not self.signal_exit.wait(0.01):
-
-            time.sleep(settings.ROBOT_API_BATTERY_POLL_INTERVAL)
-
+        while not self.signal_exit.wait(settings.ROBOT_API_BATTERY_POLL_INTERVAL):
             try:
                 battery_level = self.robot.get_battery_level()
 
