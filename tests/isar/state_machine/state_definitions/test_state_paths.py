@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
-from isar.models.events import Event, Events, RobotActionEvent
+from isar.models.events import APIEvent, Event, Events, RobotActionEvent
 from isar.state_machine.state_machine import Edge, collect_edges, collect_handlers
 from isar.state_machine.states_enum import States
 from tests.isar.state_machine.state_definitions.state_machine_driver import (
@@ -164,3 +164,43 @@ def test_every_robot_action_request_target_handles_outcomes(
                 missing.append(f"{target.name} does not handle {action.success.name}")
 
     assert not missing, "\n".join(missing)
+
+
+def test_every_api_request_is_eventually_answered(events: Events) -> None:
+    edges = collect_edges(events)
+    api_events = {
+        name: api_event
+        for name, api_event in vars(events.api_requests).items()
+        if isinstance(api_event, APIEvent)
+    }
+
+    def find_unanswered_path(
+        start: States,
+        request: Event,
+        response: Callable,
+    ) -> list[Edge] | None:
+        stack: list[tuple[States, list[Edge], set[States]]] = [(start, [], {start})]
+        while stack:
+            state, path, on_path = stack.pop()
+            outgoing = [e for e in edges if e.source == state]
+            if not outgoing:
+                return path
+            for edge in outgoing:
+                if edge.trigger is request:
+                    return [*path, edge]
+                if response in edge.effects:
+                    continue
+                if edge.target in on_path:
+                    return [*path, edge]
+                stack.append((edge.target, [*path, edge], on_path | {edge.target}))
+        return None
+
+    for api_event in api_events.values():
+        request = api_event.request
+        response = api_event.trigger_response
+        for request_edge in edges:
+            if request_edge.trigger is not request or response in request_edge.effects:
+                continue
+            path = find_unanswered_path(request_edge.target, request, response)
+            if path is not None:
+                pytest.fail(describe([request_edge, *path]))
