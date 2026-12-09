@@ -349,3 +349,27 @@ def test_lockdown_and_maintenance_boundaries(events: Events) -> None:
     )
     if path is not None:
         pytest.fail(describe(path))
+
+
+def test_mission_result_is_not_published_twice_for_the_same_mission(
+    events: Events,
+) -> None:
+    edges = collect_edges(events)
+    result_publishers = (
+        events.mqtt_queue.publish_mission_result,
+        events.mqtt_queue.publish_mission_aborted,
+    )
+    for publish_edge in edges:
+        if not any(effect in result_publishers for effect in publish_edge.effects):
+            continue
+        path = find_invalid_transition_path(
+            edges,
+            start=publish_edge.target,
+            forbidden=lambda e: any(
+                effect in result_publishers for effect in e.effects
+            ),
+            satisfied_by=lambda e: e.trigger
+            is events.api_requests.start_mission.request,
+        )
+        if path is not None:
+            pytest.fail(describe([publish_edge, *path]))

@@ -18,14 +18,14 @@ from robot_interface.models.mission.status import MissionStatus
 
 
 def _completed_mission_status(
-    mission_id: str | None, stop_result: AbortedMission | MissionCompleted
+    mission_id: str, stop_result: AbortedMission | MissionCompleted
 ) -> MissionResultStatus:
     assert isinstance(stop_result, MissionCompleted)
     return MissionResultStatus(mission_id, stop_result.status)
 
 
 def _publish_mission_aborted(
-    mission_id: str | None, _: AbortedMission | MissionCompleted
+    mission_id: str, _: AbortedMission | MissionCompleted
 ) -> MissionAborted:
     return MissionAborted(
         mission_id,
@@ -33,7 +33,7 @@ def _publish_mission_aborted(
     )
 
 
-state: StateDef[str | None] = StateDef(
+state: StateDef[str] = StateDef(
     name=States.StoppingDueToMaintenance,
     handlers=lambda: (
         EventHandler(
@@ -56,7 +56,6 @@ state: StateDef[str | None] = StateDef(
                                 mission_id,
                                 MissionStatus.Failed,
                             ),
-                            when=lambda mission_id, _: mission_id is not None,
                         ),
                     ),
                 ),
@@ -74,7 +73,6 @@ state: StateDef[str | None] = StateDef(
                         HandlerEffect(
                             OutputEvent.mqtt(lambda q: q.publish_mission_result),
                             _completed_mission_status,
-                            when=lambda mission_id, _: mission_id is not None,
                         ),
                     ),
                 ),
@@ -84,18 +82,6 @@ state: StateDef[str | None] = StateDef(
                         HandlerEffect(
                             OutputEvent.mqtt(lambda q: q.publish_mission_aborted),
                             _publish_mission_aborted,
-                            when=lambda mission_id, _: mission_id is not None,
-                        ),
-                    ),
-                    transition_when=lambda mission_id, _: mission_id is not None,
-                ),
-                Branch(
-                    Maintenance.transition_and_respond_to_api,
-                    side_effects=(
-                        HandlerEffect(
-                            OutputEvent.mqtt(lambda q: q.publish_mission_aborted),
-                            _publish_mission_aborted,
-                            when=lambda mission_id, _: mission_id is not None,
                         ),
                     ),
                 ),
@@ -105,7 +91,7 @@ state: StateDef[str | None] = StateDef(
 )
 
 
-transition_and_stop_mission: TransitionDef[str | None, str | None] = TransitionDef(
+transition_and_stop_mission: TransitionDef[str, str] = TransitionDef(
     state,
     forward_transition_parameter,
     side_effects=(

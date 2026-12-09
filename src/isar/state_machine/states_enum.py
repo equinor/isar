@@ -29,6 +29,7 @@ class States(str, Enum):
     StoppingGoToRecharge = "stopping_go_to_recharge"
     Maintenance = "maintenance"
     StoppingDueToMaintenance = "stopping_due_to_maintenance"
+    StoppingReturnHomeDueToMaintenance = "stopping_return_home_due_to_maintenance"
     StoppingPausedMission = "stopping_paused_mission"
     StoppingPausedReturnHome = "stopping_paused_return_home"
     RobotUpdate = "robot_update"
@@ -68,4 +69,5 @@ STATE_TO_CODE: dict[States, int] = {
     States.GoingToLockdownWithMission: 28,
     States.LockdownWithMission: 29,
     States.RobotUpdate: 30,
+    States.StoppingReturnHomeDueToMaintenance: 31,
 }
