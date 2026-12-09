@@ -204,3 +204,48 @@ def test_every_api_request_is_eventually_answered(events: Events) -> None:
             path = find_unanswered_path(request_edge.target, request, response)
             if path is not None:
                 pytest.fail(describe([request_edge, *path]))
+
+
+def test_no_orphaned_handlers_or_unused_events(events: Events) -> None:
+    edges = collect_edges(events)
+    handlers = collect_handlers(events)
+    handled_events = {h.event for h in handlers}
+
+    expected_events: list[Event] = []
+    for api_event in vars(events.api_requests).values():
+        if isinstance(api_event, APIEvent):
+            expected_events.append(api_event.request)
+    for action in vars(events.action_requests).values():
+        if isinstance(action, RobotActionEvent):
+            expected_events.extend((action.success, action.failure))
+    for async_event in vars(events.robot_async_events).values():
+        if isinstance(async_event, Event):
+            expected_events.append(async_event)
+
+    unused = [event.name for event in expected_events if event not in handled_events]
+    assert not unused, f"Unused events: {unused}"
+
+    orphaned: list[str] = []
+    for action in vars(events.action_requests).values():
+        if not isinstance(action, RobotActionEvent):
+            continue
+        reachable: set[States] = set()
+        frontier = [
+            edge.target for edge in edges if action.trigger_request in edge.effects
+        ]
+        while frontier:
+            state = frontier.pop()
+            if state in reachable:
+                continue
+            reachable.add(state)
+            for edge in edges:
+                if edge.source == state and edge.trigger not in (
+                    action.success,
+                    action.failure,
+                ):
+                    frontier.append(edge.target)
+        for h in handlers:
+            if h.event in (action.success, action.failure) and h.state not in reachable:
+                orphaned.append(f"{h.state.name} handles {h.event.name}")
+
+    assert not orphaned, "\n".join(orphaned)
