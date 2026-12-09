@@ -1,7 +1,8 @@
-import time
 from collections import deque
+from threading import Event as ThreadEvent
 from threading import Thread
 
+import pytest
 from pytest_mock import MockerFixture
 
 from isar.config.settings import settings
@@ -30,14 +31,20 @@ from tests.test_mocks.task import StubTask
 from tests.wait import wait_until
 
 
+@pytest.fixture(autouse=True)
+def fast_poll_intervals(mocker: MockerFixture) -> None:
+    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
+    mocker.patch.object(settings, "ROBOT_API_STATUS_POLL_INTERVAL", 0.01)
+    mocker.patch.object(settings, "ROBOT_API_BATTERY_POLL_INTERVAL", 0.01)
+
+
 def test_state_machine_transitions_when_running_full_mission(
     state_machine_thread: StateMachineThreadMock,
     robot_service_thread: RobotServiceThreadMock,
     scheduling_utilities: SchedulingUtilities,
     mocker: MockerFixture,
 ) -> None:
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 5.0)
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
+    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
 
     state_machine_thread.start()
     robot_service_thread.start()
@@ -47,15 +54,12 @@ def test_state_machine_transitions_when_running_full_mission(
         and robot_service_thread.robot_service.status_thread is not None,
         timeout=10,
     )
-    # Setting the poll interval to a lower value to ensure that the robot status is
-    # updated during the mission. This value needs to be set after the robot service
-    # thread has been started.
-    robot_service_thread.robot_service.robot = (
-        StubRobotRobotStatusBusyIfNotHomeOrUnknownStatus(
-            current_state=state_machine_thread.state_machine.current_state.name,
-            initiate_mission_delay=1,
-        )
+    stub_robot = StubRobotRobotStatusBusyIfNotHomeOrUnknownStatus(
+        get_current_state=lambda: state_machine_thread.state_machine.current_state.name,
     )
+    robot_service_thread.robot_service.robot = stub_robot
+    assert robot_service_thread.robot_service.status_thread is not None
+    robot_service_thread.robot_service.status_thread.robot = stub_robot
 
     task_1: InspectionTask = TakeImage(
         id="id", target=stub_pose().position, robot_pose=stub_pose()
@@ -90,9 +94,8 @@ def test_state_machine_failed_dependency(
     robot_service_thread: RobotServiceThreadMock,
     mocker: MockerFixture,
 ) -> None:
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 5.0)
+    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
     mocker.patch.object(settings, "RETURN_HOME_RETRY_LIMIT", 3)
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
 
     task_1: InspectionTask = TakeImage(
         id="id", target=stub_pose().position, robot_pose=stub_pose()
@@ -146,14 +149,11 @@ def test_state_machine_with_successful_collection(
 
     storage_mock: StorageInterface = storage_handlers[0]
 
-    mocker.patch.object(settings, "ROBOT_API_BATTERY_POLL_INTERVAL", 0.01)
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
-
     mission: Mission = Mission(
         id="id", name="Dummy misson", tasks=[StubTask.take_image()]
     )
 
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 2.0)
+    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
     state_machine_thread.start()
 
     robot_service_thread.start()
@@ -186,17 +186,21 @@ def test_state_machine_with_unsuccessful_collection(
     mocker: MockerFixture,
     state_machine_thread: StateMachineThreadMock,
     robot_service_thread: RobotServiceThreadMock,
+    robot_inspection_service_thread: Thread,
 ) -> None:
+    robot_inspection_service_thread.start()
     mocker.patch.object(StubRobot, "robot_status", return_value=RobotStatus.Home)
 
     storage_mock: StorageInterface = storage_handlers[0]
 
-    mocker.patch.object(StubRobot, "get_inspections", return_value=None)
+    inspections_requested = ThreadEvent()
 
-    mocker.patch.object(settings, "ROBOT_API_BATTERY_POLL_INTERVAL", 0.01)
-    mocker.patch.object(settings, "ROBOT_API_STATUS_POLL_INTERVAL", 0.01)
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.01)
+    def empty_inspections(_task: InspectionTask) -> list:
+        inspections_requested.set()
+        return []
+
+    mocker.patch.object(StubRobot, "get_inspections", side_effect=empty_inspections)
+    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
     state_machine_thread.start()
     robot_service_thread.start()
     wait_until(
@@ -220,10 +224,8 @@ def test_state_machine_with_unsuccessful_collection(
     wait_until(
         lambda: state_machine_thread.state_machine.transitions_list
         == expected_transitions
+        and inspections_requested.is_set()
     )
-    # Mission completion is observable, but confirming no delayed upload requires
-    # a bounded quiet window.
-    time.sleep(0.1)
     expected_stored_items = 0
     assert len(storage_mock.stored_inspections) == expected_stored_items  # type: ignore
 
@@ -241,8 +243,6 @@ def test_state_machine_with_mission_start_during_return_home_without_queueing_st
     mocker.patch.object(
         StubRobot, "mission_status", return_value=MissionStatus.InProgress
     )
-
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
 
     state_machine_thread.start()
     robot_service_thread.start()
@@ -280,9 +280,7 @@ def test_state_machine_failed_to_initiate_mission_and_return_home(
     robot_service_thread: RobotServiceThreadMock,
     mocker: MockerFixture,
 ) -> None:
-    mocker.patch.object(settings, "ROBOT_API_BATTERY_POLL_INTERVAL", 0.01)
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 3.0)
+    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
 
     robot_service_thread.robot_service.robot = (
         StubRobotInitiateReturnHomeRaisesException()
@@ -336,7 +334,6 @@ def test_state_machine_battery_too_low_to_start_mission(
 ) -> None:
     mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
     mocker.patch.object(settings, "ROBOT_API_BATTERY_POLL_INTERVAL", 0.01)
-    mocker.patch.object(settings, "ROBOT_API_STATUS_POLL_INTERVAL", 0.01)
     state_machine_thread.start()
     mocker.patch.object(StubRobot, "robot_status", return_value=RobotStatus.Home)
     mocker.patch.object(StubRobot, "get_battery_level", return_value=10.0)
@@ -365,11 +362,6 @@ def test_state_machine_with_successful_mission_stop(
     mocker.patch.object(
         StubRobot, "mission_status", return_value=MissionStatus.InProgress
     )
-
-    mocker.patch.object(settings, "ROBOT_API_BATTERY_POLL_INTERVAL", 0.01)
-    mocker.patch.object(settings, "ROBOT_API_STATUS_POLL_INTERVAL", 0.01)
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 15)
 
     mission: Mission = Mission(
         id="id",
@@ -416,7 +408,6 @@ def test_state_machine_with_unsuccessful_mission_stop(
     state_machine_thread: StateMachineThreadMock,
     robot_service_thread: RobotServiceThreadMock,
 ) -> None:
-    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.01)
     mission: Mission = Mission(
         id="id", name="Dummy misson", tasks=[StubTask.take_image()]
     )

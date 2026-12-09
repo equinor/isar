@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable
+from threading import Event as ThreadEvent
 from threading import Thread
 
 from alitra import Frame, Orientation, Pose, Position
@@ -168,21 +169,24 @@ class StubRobotOfflineToHomeTest(StubRobot):
 class StubRobotRobotStatusBusyIfNotHomeOrUnknownStatus(StubRobot):
     def __init__(
         self,
-        current_state: States,
-        initiate_mission_delay: float = 0.0,
+        get_current_state: Callable[[], States],
     ) -> None:
         super().__init__()
-        self.current_state = current_state
-        self.initiate_mission_delay: float = initiate_mission_delay
+        self._get_current_state = get_current_state
+        self._status_polled_during_mission = ThreadEvent()
         self.return_home_mission_just_finished_successfully = False
+
+    def initiate_mission(self, mission: Mission) -> None:
+        assert self._status_polled_during_mission.wait(timeout=5.0)
+        super().initiate_mission(mission)
 
     def task_status(self, task_id: str) -> TaskStatus:
         return self.task_status_return_value
 
     def robot_status(self) -> RobotStatus:
-        current_state = self.current_state
-        if current_state is None:
-            raise RobotCommunicationException("Could not read state machine state")
+        current_state = self._get_current_state()
+        if current_state == States.Monitor:
+            self._status_polled_during_mission.set()
         if (
             current_state == States.Home
             or current_state == States.UnknownStatus
