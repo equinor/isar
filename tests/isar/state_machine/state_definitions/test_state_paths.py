@@ -67,6 +67,7 @@ def test_behaviour_cases_cover_every_branch(
     for case in all_cases(events):
         state_machine_driver.enter(case.start, case.param)
         target = state_machine_driver.send(case.event, case.expect.message)
+        state_machine_driver.outputs()
         observed.add((case.start.name, case.event.name, target))
     # Timer branches are not driven by an event, so they are tested separately
     declared = {
