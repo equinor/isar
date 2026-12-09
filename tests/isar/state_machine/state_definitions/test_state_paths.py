@@ -6,6 +6,7 @@ import pytest
 
 from isar.models.events import APIEvent, Event, Events, RobotActionEvent
 from isar.state_machine.state_machine import Edge, collect_edges, collect_handlers
+from isar.state_machine.states import STATE_MODULES
 from isar.state_machine.states_enum import States
 from tests.isar.state_machine.state_definitions.state_machine_driver import (
     StateMachineDriver,
@@ -262,3 +263,42 @@ def test_every_entry_into_intervention_needed_notifies_mqtt(
         if edge.target == States.InterventionNeeded and publish not in edge.effects
     ]
     assert not silent, "\n".join(silent)
+
+
+def test_no_unreachable_or_trap_states(events: Events) -> None:
+    defined = {module.state.name for module in STATE_MODULES}
+    assert defined == set(States), sorted(set(States) - defined)
+
+    edges = collect_edges(events)
+    outgoing: dict[States, set[States]] = {state: set() for state in States}
+    incoming: dict[States, set[States]] = {state: set() for state in States}
+    for edge in edges:
+        outgoing[edge.source].add(edge.target)
+        incoming[edge.target].add(edge.source)
+
+    no_outgoing = [state.name for state, targets in outgoing.items() if not targets]
+    assert not no_outgoing, f"States with no outgoing transitions: {no_outgoing}"
+
+    reachable: set[States] = set()
+    frontier = [States.UnknownStatus, States.Maintenance, States.GoingToLockdown]
+    while frontier:
+        state = frontier.pop()
+        if state in reachable:
+            continue
+        reachable.add(state)
+        frontier.extend(outgoing[state] - reachable)
+    unreachable = sorted((set(States) - reachable), key=lambda s: s.name)
+    assert not unreachable, f"Unreachable states: {[s.name for s in unreachable]}"
+
+    can_recover: set[States] = set()
+    frontier = [States.AwaitNextMission, States.Home]
+    while frontier:
+        state = frontier.pop()
+        if state in can_recover:
+            continue
+        can_recover.add(state)
+        frontier.extend(incoming[state] - can_recover)
+    trapped = sorted((set(States) - can_recover), key=lambda s: s.name)
+    assert (
+        not trapped
+    ), f"States with no path to Home/AwaitNextMission: {[s.name for s in trapped]}"
