@@ -30,6 +30,7 @@ from isar.state_machine.states import (
     stopping_paused_mission,
     stopping_paused_return_home,
     stopping_return_home,
+    stopping_return_home_due_to_maintenance,
     unknown_status,
 )
 
@@ -64,4 +65,5 @@ STATE_MODULES: tuple[ModuleType, ...] = (
     stopping_return_home,
     unknown_status,
     robot_update,
+    stopping_return_home_due_to_maintenance,
 )

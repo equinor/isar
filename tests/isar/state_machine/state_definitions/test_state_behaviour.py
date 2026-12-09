@@ -34,6 +34,7 @@ import isar.state_machine.states.stopping_go_to_recharge as StoppingGoToRecharge
 import isar.state_machine.states.stopping_paused_mission as StoppingPausedMission
 import isar.state_machine.states.stopping_paused_return_home as StoppingPausedReturnHome
 import isar.state_machine.states.stopping_return_home as StoppingReturnHome
+import isar.state_machine.states.stopping_return_home_due_to_maintenance as StoppingReturnHomeDueToMaintenance
 import isar.state_machine.states.unknown_status as UnknownStatus
 from isar.apis.models.models import (
     LockdownResponse,
@@ -304,6 +305,34 @@ def state_cases(events: Events) -> list[StateCases]:
                         mission_status(MissionStatus.Failed),
                         intervention(
                             "Failed to stop mission when entering maintenance mode"
+                        ),
+                    ],
+                ),
+            },
+        ),
+        StateCases(
+            StoppingReturnHomeDueToMaintenance.state,
+            "id",
+            on={
+                events.action_requests.stop_mission.success: {
+                    "mission aborted": Expect(
+                        MISSION,
+                        States.Maintenance,
+                        api=MAINTENANCE_STARTED,
+                    ),
+                },
+                events.action_requests.stop_mission.failure: Expect(
+                    EMPTY,
+                    States.InterventionNeeded,
+                    api={
+                        "set_maintenance_mode": MaintenanceResponse(
+                            is_maintenance_mode=False,
+                            failure_reason="Failed to stop ongoing return home mission",
+                        )
+                    },
+                    mqtt=[
+                        intervention(
+                            "Failed to stop return home when entering maintenance mode"
                         ),
                     ],
                 ),
@@ -673,7 +702,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.action_requests.return_home.success: Expect(EMPTY, States.Home),
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
-                    States.StoppingDueToMaintenance,
+                    States.StoppingReturnHomeDueToMaintenance,
                     robot={"stop_mission": ANY},
                 ),
             },
@@ -718,7 +747,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 ),
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
-                    States.StoppingDueToMaintenance,
+                    States.StoppingReturnHomeDueToMaintenance,
                     robot={"stop_mission": ANY},
                 ),
                 events.robot_async_events.battery_below_mission_threshold: Expect(

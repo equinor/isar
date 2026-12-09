@@ -3,8 +3,8 @@ import isar.state_machine.states.going_to_recharging as GoingToRecharging
 import isar.state_machine.states.home as Home
 import isar.state_machine.states.intervention_needed as InterventionNeeded
 import isar.state_machine.states.pausing_return_home as PausingReturnHome
-import isar.state_machine.states.stopping_due_to_maintenance as StoppingDueToMaintenance
 import isar.state_machine.states.stopping_return_home as StoppingReturnHome
+import isar.state_machine.states.stopping_return_home_due_to_maintenance as StoppingReturnHomeDueToMaintenance
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage
 from isar.state_machine.output_events import OutputEvent
@@ -70,7 +70,11 @@ state: StateDef[int] = StateDef(
         ),
         EventHandler(
             event=lambda e: e.api_requests.set_maintenance_mode.request,
-            branches=(Branch(StoppingDueToMaintenance.transition_and_stop_mission),),
+            branches=(
+                Branch(
+                    StoppingReturnHomeDueToMaintenance.transition_and_stop_return_home
+                ),
+            ),
         ),
     ),
 )
