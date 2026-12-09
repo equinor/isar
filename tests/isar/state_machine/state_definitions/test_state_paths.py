@@ -302,3 +302,50 @@ def test_no_unreachable_or_trap_states(events: Events) -> None:
     assert (
         not trapped
     ), f"States with no path to Home/AwaitNextMission: {[s.name for s in trapped]}"
+
+
+def test_lockdown_and_maintenance_boundaries(events: Events) -> None:
+    edges = collect_edges(events)
+    release_maintenance = events.api_requests.release_from_maintenance_mode.request
+    release_lockdown = events.api_requests.release_from_lockdown.request
+    start_mission = events.api_requests.start_mission.request
+
+    bad_maintenance_exits = [
+        describe([e])
+        for e in edges
+        if e.source == States.Maintenance and e.trigger is not release_maintenance
+    ]
+    assert not bad_maintenance_exits, "\n".join(bad_maintenance_exits)
+
+    bad_lockdown_exits = [
+        describe([e])
+        for e in edges
+        if e.source in (States.Lockdown, States.LockdownWithMission)
+        and e.trigger is not release_lockdown
+    ]
+    assert not bad_lockdown_exits, "\n".join(bad_lockdown_exits)
+
+    for lockdown_state in (
+        States.StoppingGoToLockdown,
+        States.GoingToLockdown,
+        States.GoingToLockdownWithMission,
+    ):
+        path = find_invalid_transition_path(
+            edges,
+            start=lockdown_state,
+            forbidden=lambda e: e.trigger is start_mission,
+            satisfied_by=lambda e: e.trigger is release_lockdown
+            or e.target == States.InterventionNeeded,
+        )
+        if path is not None:
+            pytest.fail(describe(path))
+
+    path = find_invalid_transition_path(
+        edges,
+        start=States.StoppingDueToMaintenance,
+        forbidden=lambda e: e.trigger is start_mission,
+        satisfied_by=lambda e: e.trigger is release_maintenance
+        or e.target == States.InterventionNeeded,
+    )
+    if path is not None:
+        pytest.fail(describe(path))

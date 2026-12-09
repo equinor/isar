@@ -1,6 +1,6 @@
 import isar.state_machine.states.going_to_lockdown as GoingToLockdown
 import isar.state_machine.states.going_to_lockdown_with_mission as GoingToLockdownWithMission
-import isar.state_machine.states.monitor as Monitor
+import isar.state_machine.states.intervention_needed as InterventionNeeded
 from isar.apis.models.models import LockdownResponse
 from isar.models.events import AbortedMission, EmptyMessage, MissionCompleted
 from isar.models.mqtt_queue import MissionResultStatus
@@ -12,10 +12,11 @@ from isar.state_machine.state import (
     StateDef,
     TransitionDef,
     TransitionEffect,
-    forward_state_parameter,
     forward_transition_parameter,
 )
 from isar.state_machine.states_enum import States
+from robot_interface.models.exceptions.robot_exceptions import ErrorMessage, ErrorReason
+from robot_interface.models.mission.status import MissionStatus
 
 
 def _completed_mission_status(
@@ -43,9 +44,20 @@ state: StateDef[str] = StateDef(
             event=lambda e: e.action_requests.stop_mission.failure,
             branches=(
                 Branch(
-                    Monitor.transition_with_existing_mission,
-                    forward_state_parameter,
+                    InterventionNeeded.transition,
+                    lambda _, __: "Failed to stop mission in order to go to lockdown",
                     side_effects=(
+                        HandlerEffect(
+                            OutputEvent.mqtt(lambda q: q.publish_mission_result),
+                            lambda mission_id, __: MissionResultStatus(
+                                mission_id,
+                                MissionStatus.Failed,
+                                ErrorMessage(
+                                    ErrorReason.RobotMissionStatusException,
+                                    "Failed to stop mission",
+                                ),
+                            ),
+                        ),
                         HandlerEffect(
                             OutputEvent.api_response(lambda a: a.send_to_lockdown),
                             lambda _, __: LockdownResponse(

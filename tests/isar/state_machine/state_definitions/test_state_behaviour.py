@@ -252,13 +252,19 @@ def state_cases(events: Events) -> list[StateCases]:
                 },
                 events.action_requests.stop_mission.failure: Expect(
                     EMPTY,
-                    States.Monitor,
+                    States.InterventionNeeded,
                     api={
                         "send_to_lockdown": LockdownResponse(
                             lockdown_started=False,
                             failure_reason="Failed to stop ongoing mission",
                         )
                     },
+                    mqtt=[
+                        mission_status(MissionStatus.Failed),
+                        intervention(
+                            "Failed to stop mission in order to go to lockdown"
+                        ),
+                    ],
                 ),
             },
         ),
