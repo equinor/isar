@@ -249,3 +249,16 @@ def test_no_orphaned_handlers_or_unused_events(events: Events) -> None:
                 orphaned.append(f"{h.state.name} handles {h.event.name}")
 
     assert not orphaned, "\n".join(orphaned)
+
+
+def test_every_entry_into_intervention_needed_notifies_mqtt(
+    events: Events,
+) -> None:
+    edges = collect_edges(events)
+    publish = events.mqtt_queue.publish_intervention_needed
+    silent = [
+        describe([edge])
+        for edge in edges
+        if edge.target == States.InterventionNeeded and publish not in edge.effects
+    ]
+    assert not silent, "\n".join(silent)
