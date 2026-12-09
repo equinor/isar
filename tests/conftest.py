@@ -299,15 +299,27 @@ def run_before_and_after_tests(container: ApplicationContainer) -> Generator[Non
     print("Cleanup finished")
 
 
-@pytest.fixture()
-def setup_db_connection_string() -> Generator[str]:
+@pytest.fixture(scope="session")
+def _mysql_connection_string() -> Generator[str]:
     with MySqlContainer("mysql:9.4.0", dialect="pymysql") as mysql:
         connection_url = mysql.get_connection_url()
 
         engine = sqlalchemy.create_engine(connection_url)
         Base.metadata.create_all(engine)
+        engine.dispose()
 
         yield connection_url
+
+
+@pytest.fixture()
+def setup_db_connection_string(_mysql_connection_string: str) -> Generator[str]:
+    engine = sqlalchemy.create_engine(_mysql_connection_string)
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
+    engine.dispose()
+
+    yield _mysql_connection_string
 
 
 @pytest.fixture()
