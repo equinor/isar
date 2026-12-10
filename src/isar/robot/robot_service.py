@@ -44,7 +44,7 @@ class RobotService:
         robot: RobotInterface,
         mqtt_queue: MQTTQueue,
     ) -> None:
-        self.logger = logging.getLogger("robot")
+        self.logger = logging.getLogger("robot_service")
         self.action_requests: RobotActionRequests = events.action_requests
         self.robot_async_events: RobotAsyncEvents = events.robot_async_events
         self.mqtt_queue: MQTTQueue = mqtt_queue

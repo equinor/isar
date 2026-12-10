@@ -54,7 +54,7 @@ def setup_test_environment() -> None:
         "main",
         "api",
         "state_machine",
-        "robot",
+        "robot_service",
         "mqtt_client",
         "uploader",
         "fastapi_azure_auth",

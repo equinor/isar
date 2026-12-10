@@ -15,7 +15,7 @@ class RobotStatusThread(Thread):
         signal_exit: Event,
         robot_async_events: RobotAsyncEvents,
     ):
-        self.logger = logging.getLogger("robot")
+        self.logger = logging.getLogger("robot_service")
         self.robot_async_events: RobotAsyncEvents = robot_async_events
         self.robot: RobotInterface = robot
         self.signal_exit: Event = signal_exit
