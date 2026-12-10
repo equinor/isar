@@ -41,7 +41,6 @@ class RobotController:
             isar_id=settings.ISAR_ID,
             robot_name=settings.ROBOT_NAME,
             robot_capabilities=robot_settings.CAPABILITIES,
-            robot_map_name=settings.DEFAULT_MAP,
             plant_short_name=settings.PLANT_SHORT_NAME,
         )
 

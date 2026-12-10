@@ -37,9 +37,6 @@ class Settings(BaseSettings):
     # The sleep is used to throttle the system on every iteration in the loop
     FSM_SLEEP_TIME: float = Field(default=0.1)
 
-    # Name of default map transformation
-    DEFAULT_MAP: str = Field(default="default_map")
-
     # Determines the number of state transitions that are kept in the log
     STATE_TRANSITIONS_LOG_LENGTH: int = Field(default=20)
 
