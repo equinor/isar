@@ -203,3 +203,36 @@ def test_api_with_unsuccessful_return_home_stop(
         scheduling_utilities.stop_mission()
 
     assert exception_details.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE.value
+
+
+def test_concurrent_command_on_same_api_event_raises_conflict_without_clearing_inflight(
+    scheduling_utilities: SchedulingUtilities,
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(
+        SchedulingUtilities, "_verify_valid_state", lambda self, event: None
+    )
+    api_event = scheduling_utilities.api_events.pause_mission
+    expected_response = ControlMissionResponse(success=True)
+    result: list[ControlMissionResponse] = []
+
+    def first_call() -> None:
+        result.append(scheduling_utilities.pause_mission())
+
+    first_thread = Thread(target=first_call)
+    first_thread.start()
+    try:
+        while not api_event.request.has_event():
+            pass
+
+        with pytest.raises(HTTPException) as err:
+            scheduling_utilities.pause_mission()
+        assert err.value.status_code == HTTPStatus.CONFLICT
+        assert api_event.request.has_event()
+
+        api_event.trigger_response(expected_response)
+    finally:
+        first_thread.join(timeout=2.0)
+
+    assert result == [expected_response]
+    assert not api_event.lock.locked()

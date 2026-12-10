@@ -1,6 +1,7 @@
 from collections import deque
 from dataclasses import dataclass
 from queue import Empty, Full, Queue, ShutDown
+from threading import Lock
 
 from isar.apis.models.models import (
     ControlMissionResponse,
@@ -117,6 +118,7 @@ class APIEvent[T1, T2]:
         self.prioritized = (
             prioritized  # For when we want to try even if the statemachine is not ready
         )
+        self.lock: Lock = Lock()
 
     def trigger_request(self, value: T1, timeout: int | None = None) -> None:
         self.response.clear_event()
