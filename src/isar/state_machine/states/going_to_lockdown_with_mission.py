@@ -64,7 +64,7 @@ state: StateDef[AbortedMission] = StateDef(
             event=lambda e: e.action_requests.return_home.success,
             branches=(
                 Branch(
-                    LockdownWithMission.transition_and_respond_to_api,
+                    LockdownWithMission.transition,
                     forward_state_parameter,
                 ),
             ),
@@ -85,8 +85,8 @@ _request_return_home: TransitionEffect[AbortedMission] = TransitionEffect(
 transition_with_existing_return_home_and_respond_to_api: TransitionDef[
     AbortedMission, AbortedMission
 ] = TransitionDef(state, forward_transition_parameter, side_effects=(_respond,))
-transition_and_start_return_home_and_respond_to_api: TransitionDef[
-    AbortedMission, AbortedMission
-] = TransitionDef(
-    state, forward_transition_parameter, side_effects=(_respond, _request_return_home)
+transition_and_start_return_home: TransitionDef[AbortedMission, AbortedMission] = (
+    TransitionDef(
+        state, forward_transition_parameter, side_effects=(_request_return_home,)
+    )
 )

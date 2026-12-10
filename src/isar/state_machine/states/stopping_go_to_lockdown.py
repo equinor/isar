@@ -58,13 +58,6 @@ state: StateDef[str] = StateDef(
                                 ),
                             ),
                         ),
-                        HandlerEffect(
-                            OutputEvent.api_response(lambda a: a.send_to_lockdown),
-                            lambda _, __: LockdownResponse(
-                                lockdown_started=False,
-                                failure_reason="Failed to stop ongoing mission",
-                            ),
-                        ),
                     ),
                 ),
             ),
@@ -73,12 +66,12 @@ state: StateDef[str] = StateDef(
             event=lambda e: e.action_requests.stop_mission.success,
             branches=(
                 Branch(
-                    GoingToLockdownWithMission.transition_and_start_return_home_and_respond_to_api,
+                    GoingToLockdownWithMission.transition_and_start_return_home,
                     _aborted_mission,
                     transition_when=_was_aborted,
                 ),
                 Branch(
-                    GoingToLockdown.transition_and_start_return_home_and_respond_to_api,
+                    GoingToLockdown.transition_and_start_return_home,
                     side_effects=(
                         HandlerEffect(
                             OutputEvent.mqtt(lambda q: q.publish_mission_result),
@@ -96,6 +89,10 @@ transition_and_stop_mission: TransitionDef[str, str] = TransitionDef(
     state,
     forward_transition_parameter,
     side_effects=(
+        TransitionEffect(
+            OutputEvent.api_response(lambda a: a.send_to_lockdown),
+            lambda _: LockdownResponse(lockdown_started=True),
+        ),
         TransitionEffect(
             OutputEvent.robot_request(lambda a: a.stop_mission),
             lambda _: EmptyMessage(),

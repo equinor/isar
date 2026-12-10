@@ -131,7 +131,10 @@ def state_cases(events: Events) -> list[StateCases]:
                     robot={"pause_mission": ANY},
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
-                    EMPTY, States.StoppingGoToLockdown, robot={"stop_mission": ANY}
+                    EMPTY,
+                    States.StoppingGoToLockdown,
+                    api=LOCKDOWN_STARTED,
+                    robot={"stop_mission": ANY},
                 ),
                 events.robot_async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": ANY}
@@ -139,6 +142,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
                     States.StoppingDueToMaintenance,
+                    api=MAINTENANCE_STARTED,
                     robot={"stop_mission": ANY},
                     param_after="id",
                 ),
@@ -240,13 +244,11 @@ def state_cases(events: Events) -> list[StateCases]:
                     "mission aborted": Expect(
                         MISSION,
                         States.GoingToLockdownWithMission,
-                        api=LOCKDOWN_STARTED,
                         robot={"return_home": ANY},
                     ),
                     "mission completed": Expect(
                         MissionCompleted(MissionStatus.Successful),
                         States.GoingToLockdown,
-                        api=LOCKDOWN_STARTED,
                         robot={"return_home": ANY},
                         mqtt=[mission_status(MissionStatus.Successful)],
                     ),
@@ -254,12 +256,6 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.action_requests.stop_mission.failure: Expect(
                     EMPTY,
                     States.InterventionNeeded,
-                    api={
-                        "send_to_lockdown": LockdownResponse(
-                            lockdown_started=False,
-                            failure_reason="Failed to stop ongoing mission",
-                        )
-                    },
                     mqtt=[
                         mission_status(MissionStatus.Failed),
                         intervention(
@@ -277,7 +273,6 @@ def state_cases(events: Events) -> list[StateCases]:
                     "mission aborted": Expect(
                         MISSION,
                         States.Maintenance,
-                        api=MAINTENANCE_STARTED,
                         mqtt=[
                             {
                                 "mission_id": "id",
@@ -288,19 +283,12 @@ def state_cases(events: Events) -> list[StateCases]:
                     "mission completed": Expect(
                         MissionCompleted(MissionStatus.Successful),
                         States.Maintenance,
-                        api=MAINTENANCE_STARTED,
                         mqtt=[mission_status(MissionStatus.Successful)],
                     ),
                 },
                 events.action_requests.stop_mission.failure: Expect(
                     EMPTY,
                     States.InterventionNeeded,
-                    api={
-                        "set_maintenance_mode": MaintenanceResponse(
-                            is_maintenance_mode=False,
-                            failure_reason="Failed to stop ongoing mission",
-                        )
-                    },
                     mqtt=[
                         mission_status(MissionStatus.Failed),
                         intervention(
@@ -318,18 +306,11 @@ def state_cases(events: Events) -> list[StateCases]:
                     "mission aborted": Expect(
                         MISSION,
                         States.Maintenance,
-                        api=MAINTENANCE_STARTED,
                     ),
                 },
                 events.action_requests.stop_mission.failure: Expect(
                     EMPTY,
                     States.InterventionNeeded,
-                    api={
-                        "set_maintenance_mode": MaintenanceResponse(
-                            is_maintenance_mode=False,
-                            failure_reason="Failed to stop ongoing return home mission",
-                        )
-                    },
                     mqtt=[
                         intervention(
                             "Failed to stop return home when entering maintenance mode"
@@ -356,7 +337,6 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.action_requests.return_home.success: Expect(
                     EMPTY,
                     States.LockdownWithMission,
-                    api=LOCKDOWN_STARTED,
                     param_after=MISSION,
                 ),
                 events.action_requests.return_home.failure: Expect(
@@ -618,11 +598,15 @@ def state_cases(events: Events) -> list[StateCases]:
                     EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": ANY}
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
-                    EMPTY, States.StoppingGoToLockdown, robot={"stop_mission": ANY}
+                    EMPTY,
+                    States.StoppingGoToLockdown,
+                    api=LOCKDOWN_STARTED,
+                    robot={"stop_mission": ANY},
                 ),
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
                     States.StoppingDueToMaintenance,
+                    api=MAINTENANCE_STARTED,
                     robot={"stop_mission": ANY},
                 ),
             },
@@ -703,6 +687,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
                     States.StoppingReturnHomeDueToMaintenance,
+                    api=MAINTENANCE_STARTED,
                     robot={"stop_mission": ANY},
                 ),
             },
@@ -748,6 +733,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
                     States.StoppingReturnHomeDueToMaintenance,
+                    api=MAINTENANCE_STARTED,
                     robot={"stop_mission": ANY},
                 ),
                 events.robot_async_events.battery_below_mission_threshold: Expect(
