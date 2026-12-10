@@ -43,7 +43,7 @@ class StateMachine:
 
         self.signal_exit: Event[EmptyMessage] = Event("signal_state_machine_exit")
 
-        initial_transition = Transition(UnknownStatus.transition, None)
+        self._initial_transition = Transition(UnknownStatus.transition, None)
         if not settings.USE_DB:
             self.logger.warning(
                 "Not using ISAR database. Restarting ISAR will forget the state, including maintenance mode. "
@@ -54,17 +54,17 @@ class StateMachine:
                 f"Connected to robot status database and the startup mode was: {robot_startup_mode}. "
             )
             if robot_startup_mode == RobotStartupMode.Maintenance:
-                initial_transition = Transition(Maintenance.transition, None)
+                self._initial_transition = Transition(Maintenance.transition, None)
             elif robot_startup_mode == RobotStartupMode.Lockdown:
-                initial_transition = Transition(
-                    GoingToLockdown.transition_with_existing_mission, None
+                self._initial_transition = Transition(
+                    GoingToLockdown.transition_and_start_return_home, None
                 )
 
         self.transitions_list: deque[States] = deque(
             [], settings.STATE_TRANSITIONS_LOG_LENGTH
         )
 
-        self.current_state: State = self._build_state(initial_transition)
+        self.current_state: State = self._build_state(self._initial_transition)
 
         self.state_metrics_publisher: StateMetricsPublisher = StateMetricsPublisher(
             current_state_provider=lambda: self.current_state.name
@@ -95,6 +95,9 @@ class StateMachine:
         """Runs the state machine loop."""
         try:
             self.update_state(self.current_state)
+            self._initial_transition.transition_definition.run_effects(
+                self.events, self._initial_transition.transition_input
+            )
             while True:
                 transition = self.current_state.run()
 
