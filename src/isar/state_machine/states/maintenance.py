@@ -36,6 +36,7 @@ state: StateDef[None] = StateDef(
 
 
 transition: TransitionDef[None, None] = TransitionDef(state)
+transition_without_replying_to_API: TransitionDef[None, None] = TransitionDef(state)
 transition_and_respond_to_api: TransitionDef[None, None] = TransitionDef(
     state,
     side_effects=(
