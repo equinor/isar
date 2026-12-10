@@ -78,7 +78,7 @@ def _start_threads(
     state_machine: StateMachine = injector.state_machine()
     robot_interface: RobotInterface = injector.robot_interface()
     events: Events = injector.events()
-    robot_service: RobotService = injector.robot()
+    robot_service: RobotService = injector.robot_service()
     inspection_service: RobotInspectionService = injector.inspection_service()
 
     api: API = injector.api()
