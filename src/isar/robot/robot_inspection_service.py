@@ -111,12 +111,9 @@ class RobotInspectionService:
     def run(self) -> None:
         try:
             while not self.signal_exit.wait(0.01):
-
-                upload_task_request: tuple[(InspectionTask, Mission)] | None = (
-                    self.upload_task_event.consume_event()
-                )
-
-                if upload_task_request is not None:
+                while (
+                    upload_task_request := self.upload_task_event.consume_event()
+                ) is not None:
                     self.upload_inspection_threads.append(
                         FunctionThread(
                             fetch_and_upload_inspection,

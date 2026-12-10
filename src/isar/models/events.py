@@ -97,7 +97,7 @@ class Events:
             "uploader", maxsize=10
         )
         self.upload_task_event: Event[tuple[InspectionTask, Mission]] = Event(
-            "request_inspection_upload"
+            "request_inspection_upload", maxsize=0
         )
 
         self.mqtt_queue: MQTTQueue = MQTTQueue(maxsize=30)
