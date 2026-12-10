@@ -72,7 +72,10 @@ class StateMachineDriver:
         self._timeout.elapse_after_entry(elapsed_seconds)
         transition = self.state.run()
         if transition is not None:
-            self.machine.current_state = self.machine._transition_to_state(transition)
+            self.machine.current_state = self.machine._build_state(transition)
+            transition.transition_definition.run_effects(
+                self.events, transition.transition_input
+            )
         return self.state.name
 
     def outputs(self) -> Outputs:
