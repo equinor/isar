@@ -59,18 +59,6 @@ If you have the robot repository locally, you can simply install through
 uv pip install -e /path/to/robot/repo/
 ```
 
-#### Running ISAR with a robot simulator
-
-A simulator based on the open source robot Turtlebot3 has been implemented for use with ISAR and may be
-found [here](https://github.com/equinor/isar-turtlebot). Follow the installation instructions for the simulator and
-install `isar-turtlebot` in the same manner as given in the [robot integration](#robot-integration) section. Overwrite
-the following configuration variables:
-
-```bash
-ISAR_ROBOT_PACKAGE = isar_turtlebot
-ISAR_DEFAULT_MAP = turtleworld
-```
-
 ### Run with make
 Common commands for the project are in [Makefile](./Makefile).
 This requires the CLI program `make`.
