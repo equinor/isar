@@ -54,7 +54,6 @@ _request_return_home: TransitionEffect[None] = TransitionEffect(
     lambda _: EmptyMessage(),
 )
 
-transition_with_existing_mission: TransitionDef[None, None] = TransitionDef(state)
 transition_with_existing_mission_and_respond_to_api: TransitionDef[None, None] = (
     TransitionDef(state, side_effects=(_respond,))
 )
