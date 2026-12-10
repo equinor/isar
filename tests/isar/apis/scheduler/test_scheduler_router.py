@@ -10,10 +10,14 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 
-from isar.apis.models.models import ControlMissionResponse
+from isar.apis.models.models import (
+    ControlMissionResponse,
+    LockdownResponse,
+    MaintenanceResponse,
+)
 from isar.apis.models.start_mission_definition import StopMissionDefinition
 from isar.config.settings import robot_settings
-from isar.models.events import EventTimeoutError
+from isar.models.events import EmptyMessage, EventConflictError, EventTimeoutError
 from isar.services.utilities.scheduling_utilities import SchedulingUtilities
 from isar.state_machine.state import State
 from isar.state_machine.state_machine import StateMachine
@@ -345,3 +349,147 @@ class TestInfoRobotSettings:
     def test_info_robot_settings(self, client: TestClient) -> None:
         response = client.get(url="/info/robot-settings")
         assert response.status_code == HTTPStatus.OK
+
+
+class TestNonMissionEndpoints:
+    @pytest.mark.parametrize(
+        ("path", "command_response"),
+        [
+            ("/schedule/return-home", EmptyMessage()),
+            ("/schedule/release-intervention-needed", EmptyMessage()),
+            ("/schedule/lockdown", LockdownResponse(lockdown_started=True)),
+            ("/schedule/release-lockdown", EmptyMessage()),
+            (
+                "/schedule/maintenance-mode",
+                MaintenanceResponse(is_maintenance_mode=True),
+            ),
+            ("/schedule/release-maintenance-mode", EmptyMessage()),
+        ],
+    )
+    def test_endpoint_succeeds(
+        self,
+        client: TestClient,
+        mocker: MockerFixture,
+        path: str,
+        command_response: object,
+    ) -> None:
+        mocker.patch.object(
+            SchedulingUtilities, "_send_command", return_value=command_response
+        )
+
+        response = client.post(url=path)
+
+        assert response.status_code == HTTPStatus.OK
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/schedule/return-home",
+            "/schedule/release-intervention-needed",
+            "/schedule/lockdown",
+            "/schedule/release-lockdown",
+            "/schedule/maintenance-mode",
+            "/schedule/release-maintenance-mode",
+        ],
+    )
+    def test_endpoint_conflict_when_previous_request_pending(
+        self,
+        client: TestClient,
+        mocker: MockerFixture,
+        path: str,
+    ) -> None:
+        mocker.patch.object(
+            SchedulingUtilities, "_send_command", side_effect=EventConflictError
+        )
+
+        response = client.post(url=path)
+
+        assert response.status_code == HTTPStatus.CONFLICT
+
+    @pytest.mark.parametrize(
+        ("path", "expected_detail"),
+        [
+            (
+                "/schedule/return-home",
+                "State machine has entered a state which cannot start a return home mission",
+            ),
+            (
+                "/schedule/release-intervention-needed",
+                "Cannot release intervention needed as it is not in intervention needed state",
+            ),
+            (
+                "/schedule/lockdown",
+                "Cannot send robot to lockdown as it is already in lockdown",
+            ),
+            (
+                "/schedule/release-lockdown",
+                "Cannot release robot from lockdown as it is not in lockdown",
+            ),
+            (
+                "/schedule/maintenance-mode",
+                "Cannot send robot to maintenance as it is already in maintenance",
+            ),
+            (
+                "/schedule/release-maintenance-mode",
+                "Cannot release robot from maintenance as it is not in maintenance",
+            ),
+        ],
+    )
+    def test_endpoint_timeout_returns_conflict(
+        self,
+        client: TestClient,
+        mocker: MockerFixture,
+        path: str,
+        expected_detail: str,
+    ) -> None:
+        mocker.patch.object(
+            SchedulingUtilities, "_send_command", side_effect=EventTimeoutError
+        )
+
+        response = client.post(url=path)
+
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert response.json() == {"detail": expected_detail}
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/schedule/return-home",
+            "/schedule/release-intervention-needed",
+            "/schedule/release-lockdown",
+            "/schedule/release-maintenance-mode",
+        ],
+    )
+    def test_invalid_state_rejects_non_prioritized_endpoints(
+        self,
+        client: TestClient,
+        state_machine: StateMachine,
+        all_states_dict: dict[States, State],
+        path: str,
+    ) -> None:
+        state_machine.current_state = all_states_dict[States.Offline]
+
+        response = client.post(url=path)
+
+        assert response.status_code == HTTPStatus.CONFLICT
+
+    def test_maintenance_mode_failure_reason_returns_conflict(
+        self,
+        client: TestClient,
+        mocker: MockerFixture,
+    ) -> None:
+        mocker.patch.object(
+            SchedulingUtilities,
+            "_send_command",
+            return_value=MaintenanceResponse(
+                is_maintenance_mode=False,
+                failure_reason="Cannot enter maintenance mode",
+            ),
+        )
+
+        response = client.post(url="/schedule/maintenance-mode")
+
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert response.json() == {
+            "detail": "Conflict attempting to set maintenance mode"
+        }
