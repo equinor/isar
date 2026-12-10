@@ -164,3 +164,29 @@ def test_transition_persists_state_before_replying_to_api(
     )
 
     assert order == ["persist:Maintenance", "reply:maintenance"]
+
+
+def test_lockdown_startup_requests_return_home_when_run(
+    events: Events,
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(settings, "USE_DB", True)
+    mocker.patch(
+        "isar.state_machine.state_machine.read_or_create_persistent_mode",
+        return_value=RobotStartupMode.Lockdown,
+    )
+    change_mock = mocker.patch(
+        "isar.state_machine.state_machine.change_persistent_robot_state"
+    )
+
+    machine = StateMachine(events=events, mqtt_queue=events.mqtt_queue)
+    assert machine.current_state.name == States.GoingToLockdown
+    assert not events.action_requests.return_home.request.has_event()
+
+    machine.terminate()
+    machine.run()
+
+    change_mock.assert_called_once_with(
+        settings.ISAR_ID, value=RobotStartupMode.Lockdown
+    )
+    assert events.action_requests.return_home.request.has_event()
