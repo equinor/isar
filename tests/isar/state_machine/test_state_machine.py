@@ -10,12 +10,13 @@ from isar.services.service_connections.persistent_memory import (
     NoSuchRobotException,
     RobotStartupMode,
 )
-from isar.state_machine.state import State
+from isar.state_machine.state import State, Transition
 from isar.state_machine.state_machine import (
     StateMachine,
     read_or_create_persistent_mode,
     state_to_status,
 )
+from isar.state_machine.states import maintenance as Maintenance
 from isar.state_machine.states_enum import States
 
 
@@ -125,3 +126,41 @@ def test_update_state_skips_db_when_disabled(
     message = events.mqtt_queue.get()
     assert message is not None
     assert json.loads(message.payload)["status"] == IsarStatus.Maintenance.value
+
+
+def test_transition_persists_state_before_replying_to_api(
+    events: Events,
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(settings, "USE_DB", True)
+    mocker.patch(
+        "isar.state_machine.state_machine.read_or_create_persistent_mode",
+        return_value=RobotStartupMode.Normal,
+    )
+    order: list[str] = []
+
+    def record_persist(_robot_id: str, value: RobotStartupMode) -> None:
+        order.append(f"persist:{value.value}")
+
+    mocker.patch(
+        "isar.state_machine.state_machine.change_persistent_robot_state",
+        side_effect=record_persist,
+    )
+    original_trigger = events.api_requests.set_maintenance_mode.trigger_response
+
+    def record_reply(value: object) -> None:
+        order.append(f"reply:{machine.current_state.name.value}")
+        original_trigger(value)  # type: ignore[arg-type]
+
+    mocker.patch.object(
+        events.api_requests.set_maintenance_mode,
+        "trigger_response",
+        side_effect=record_reply,
+    )
+
+    machine = StateMachine(events=events, mqtt_queue=events.mqtt_queue)
+    machine._transition_to_state(
+        Transition(Maintenance.transition_and_respond_to_api, None)
+    )
+
+    assert order == ["persist:Maintenance", "reply:maintenance"]
