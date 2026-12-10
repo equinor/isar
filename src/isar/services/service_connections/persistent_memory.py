@@ -42,19 +42,21 @@ def read_persistent_robot_state_with_connection_string(
     connection_string: str, robot_id: str
 ) -> RobotStartupMode:
     engine = sqlalchemy.create_engine(connection_string)
-
-    with Session(engine) as session:
-        statement = sqlalchemy.select(PersistentRobotState).where(
-            PersistentRobotState.robot_id == robot_id
-        )
-        read_persistent_state = session.scalar(statement)
-
-        if read_persistent_state is None:
-            raise NoSuchRobotException(
-                f"No robot in persistent storage with id {robot_id}"
+    try:
+        with Session(engine) as session:
+            statement = sqlalchemy.select(PersistentRobotState).where(
+                PersistentRobotState.robot_id == robot_id
             )
+            read_persistent_state = session.scalar(statement)
 
-        return read_persistent_state.robot_startup_mode
+            if read_persistent_state is None:
+                raise NoSuchRobotException(
+                    f"No robot in persistent storage with id {robot_id}"
+                )
+
+            return read_persistent_state.robot_startup_mode
+    finally:
+        engine.dispose()
 
 
 def read_persistent_robot_state(robot_id: str) -> RobotStartupMode:
@@ -68,18 +70,22 @@ def change_persistent_robot_state_with_connection_string(
     connection_string: str, robot_id: str, value: RobotStartupMode
 ) -> None:
     engine = sqlalchemy.create_engine(connection_string)
+    try:
+        with Session(engine) as session:
+            statement = sqlalchemy.select(PersistentRobotState).where(
+                PersistentRobotState.robot_id == robot_id
+            )
+            read_persistent_state: PersistentRobotState | None = session.scalar(
+                statement
+            )
 
-    with Session(engine) as session:
-        statement = sqlalchemy.select(PersistentRobotState).where(
-            PersistentRobotState.robot_id == robot_id
-        )
-        read_persistent_state: PersistentRobotState | None = session.scalar(statement)
+            if read_persistent_state is None:
+                raise ValueError("Could not read missing column 'Lockdown mode'")
 
-        if read_persistent_state is None:
-            raise ValueError("Could not read missing column 'Lockdown mode'")
-
-        read_persistent_state.robot_startup_mode = value
-        session.commit()
+            read_persistent_state.robot_startup_mode = value
+            session.commit()
+    finally:
+        engine.dispose()
 
 
 def change_persistent_robot_state(robot_id: str, value: RobotStartupMode) -> None:
@@ -94,10 +100,12 @@ def create_persistent_robot_state(
 ) -> None:
     connection_string = get_db_connection_string()
     engine = sqlalchemy.create_engine(connection_string)
-
-    with Session(engine) as session:
-        persistent_state = PersistentRobotState(
-            robot_id=robot_id, robot_startup_mode=startup_mode
-        )
-        session.add_all([persistent_state])
-        session.commit()
+    try:
+        with Session(engine) as session:
+            persistent_state = PersistentRobotState(
+                robot_id=robot_id, robot_startup_mode=startup_mode
+            )
+            session.add_all([persistent_state])
+            session.commit()
+    finally:
+        engine.dispose()
