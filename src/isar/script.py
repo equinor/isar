@@ -73,6 +73,7 @@ def print_startup_info() -> None:
 def _start_threads(
     injector: ApplicationContainer,
     threads: list[Thread],
+    service_threads: list[Thread],
     telemetry_threads: list[MqttTelemetryPublisher],
 ) -> None:
     state_machine: StateMachine = injector.state_machine()
@@ -93,18 +94,21 @@ def _start_threads(
     )
     state_machine_thread.start()
     threads.append(state_machine_thread)
+    service_threads.append(state_machine_thread)
 
     inspection_service_thread: Thread = Thread(
         target=inspection_service.run, name="Inspection service", daemon=True
     )
     inspection_service_thread.start()
     threads.append(inspection_service_thread)
+    service_threads.append(inspection_service_thread)
 
     robot_service_thread: Thread = Thread(
         target=robot_service.run, name="Robot service", daemon=True
     )
     robot_service_thread.start()
     threads.append(robot_service_thread)
+    service_threads.append(robot_service_thread)
 
     if settings.UPLOAD_INSPECTIONS_ASYNC:
 
@@ -164,8 +168,11 @@ def start() -> None:
     print_startup_info()
 
     api: API = injector.api()
+    state_machine: StateMachine = injector.state_machine()
     robot_service: RobotService = injector.robot_service()
+    inspection_service: RobotInspectionService = injector.inspection_service()
     threads: list[Thread] = []
+    service_threads: list[Thread] = []
     telemetry_threads: list[MqttTelemetryPublisher] = []
     shutdown_requested = Event()
 
@@ -174,7 +181,7 @@ def start() -> None:
 
     exit_code = 0
     try:
-        _start_threads(injector, threads, telemetry_threads)
+        _start_threads(injector, threads, service_threads, telemetry_threads)
         signal.signal(signal.SIGTERM, request_shutdown)
         signal.signal(signal.SIGINT, request_shutdown)
 
@@ -191,6 +198,11 @@ def start() -> None:
             shutdown_requested.wait(settings.FSM_SLEEP_TIME)
     finally:
         api.server.should_exit = True
+        state_machine.terminate()
+        robot_service.stop()
+        inspection_service.stop()
+        for thread in service_threads:
+            thread.join(timeout=10.0)  # Give time to upload any remaining inspections
         if not stop_telemetry_publishers(telemetry_threads):
             exit_code = 1
         if robot_service.mission_recorder is not None:
