@@ -84,7 +84,7 @@ def container() -> ApplicationContainer:
             container.mqtt_queue(),
         )
     )
-    container.robot.override(
+    container.robot_service.override(
         providers.Singleton(
             RobotService,
             events=container.events(),
