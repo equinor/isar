@@ -110,7 +110,7 @@ async def get_and_report_task_status(
     mission_id: str,
     mqtt_queue: MQTTQueue,
 ) -> TaskStatus | None:
-    logger = logging.getLogger("robot")
+    logger = logging.getLogger("robot_service")
     try:
         new_task_status = await get_task_status(robot, current_task.id)
 
@@ -134,7 +134,7 @@ async def _poll_mission_status(
     robot: RobotInterface,
     mission_id: str,
 ) -> tuple[MissionStatus, ErrorMessage | None]:
-    logger = logging.getLogger("robot")
+    logger = logging.getLogger("robot_service")
     try:
         return await get_mission_status(robot, mission_id), None
     except RobotMissionStatusException as e:
@@ -184,7 +184,7 @@ async def _monitor_mission(
     request_inspection_upload: Callable[[InspectionTask], None] | None = None,
     mqtt_queue: MQTTQueue | None = None,
 ) -> MissionMonitorResult:
-    logger = logging.getLogger("robot")
+    logger = logging.getLogger("robot_service")
     logger.info("Started monitoring mission")
     error_message: ErrorMessage | None = None
 
