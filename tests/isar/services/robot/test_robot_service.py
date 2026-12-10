@@ -11,7 +11,7 @@ from robot_interface.models.exceptions.robot_exceptions import (
     RobotAlreadyHomeException,
 )
 from robot_interface.models.mission.mission import Mission
-from robot_interface.models.mission.status import TaskStatus
+from robot_interface.models.mission.status import MissionStatus, TaskStatus
 
 
 def test_mission_fails_to_schedule(
@@ -212,3 +212,29 @@ def test_start_mission_reports_robot_already_home(
 
     assert not success
     assert mocked_robot_service.action_requests.return_home.success.has_event()
+
+
+def test_stop_mission_without_active_monitor_task_warns_and_succeeds(
+    mocked_robot_service: RobotService, mocker: MockerFixture
+) -> None:
+    service = mocked_robot_service
+    mocker.patch("isar.robot.robot_service.robot_stop_mission", return_value=None)
+    warn_spy = mocker.spy(service.logger, "warning")
+
+    async def run_once() -> None:
+        service.action_requests.stop_mission.trigger_request(EmptyMessage())
+        loop_task = asyncio.create_task(service._run_main_event_loop())
+        while not service.action_requests.stop_mission.success.has_event():
+            await asyncio.sleep(0.01)
+        service.signal_exit.set()
+        await loop_task
+
+    asyncio.run(run_once())
+
+    warn_spy.assert_called_once_with(
+        "Tried to stop mission without an active monitor task"
+    )
+    assert service.action_requests.stop_mission.success.consume_event() == (
+        MissionCompleted(MissionStatus.Cancelled)
+    )
+    assert not service.action_requests.stop_mission.failure.has_event()

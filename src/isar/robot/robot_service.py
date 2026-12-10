@@ -132,9 +132,9 @@ class RobotService:
 
     async def _stop_mission_handler(
         self,
-        monitor_mission_task: asyncio.Task[AbortedMission | None],
+        monitor_mission_task: asyncio.Task[AbortedMission | None] | None,
         monitoring_mission: Mission | None = None,
-    ) -> None:
+    ) -> bool:
         error_message: ErrorMessage | None = robot_stop_mission(
             self.signal_exit, self.robot, self.logger
         )
@@ -142,24 +142,25 @@ class RobotService:
         if error_message:
             self.logger.warning(f"Failed to stop mission. {error_message}")
             self.action_requests.stop_mission.trigger_failure_response(EmptyMessage())
-            return
+            return False
 
         if self.recording_mission_id:
             self._stop_recording(self.recording_mission_id)
 
-        if not monitor_mission_task.done():
-            monitor_mission_task.cancel()
-        aborted_mission: AbortedMission | None = None
-        try:
-            aborted_mission = await monitor_mission_task
-        except asyncio.CancelledError:
-            aborted_mission = monitoring_mission
+        aborted_mission: AbortedMission | None = monitoring_mission
+        if monitor_mission_task is not None:
+            if not monitor_mission_task.done():
+                monitor_mission_task.cancel()
+            try:
+                aborted_mission = await monitor_mission_task
+            except asyncio.CancelledError:
+                aborted_mission = monitoring_mission
 
         if aborted_mission is None:  # Return home missions
             self.action_requests.stop_mission.trigger_success_response(
                 MissionCompleted(MissionStatus.Cancelled)
             )
-            return
+            return True
 
         response: AbortedMission | MissionCompleted
         if not aborted_mission.tasks:
@@ -182,6 +183,7 @@ class RobotService:
             )
             response = MissionCompleted(completed_status)
         self.action_requests.stop_mission.trigger_success_response(response)
+        return True
 
     def _pause_mission_handler(self) -> None:
         error_message: ErrorMessage | None = robot_pause_mission(
@@ -343,12 +345,15 @@ class RobotService:
                 self._update_exclusion_polygons(update_exclusion_polygons_request)
 
             if self.action_requests.stop_mission.request.consume_event():
-                assert (
-                    monitor_mission_task is not None
-                ), "Tried to stop mission without an active monitor task"
-                await self._stop_mission_handler(
+                if monitor_mission_task is None:
+                    self.logger.warning(
+                        "Tried to stop mission without an active monitor task"
+                    )
+                if await self._stop_mission_handler(
                     monitor_mission_task, monitoring_mission
-                )
+                ):
+                    monitor_mission_task = None
+                    monitoring_mission = None
 
             await asyncio.sleep(0.01)
 
