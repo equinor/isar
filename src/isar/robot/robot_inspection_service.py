@@ -68,6 +68,9 @@ class RobotInspectionService:
         self.upload_inspection_threads: list[FunctionThread] = []
         self.signal_exit: ThreadEvent = ThreadEvent()
         self.inspection_callback_thread: Thread | None = None
+        self.inspection_callback_function: (
+            Callable[[Inspection, Mission], None] | None
+        ) = None
 
     def stop(self) -> None:
         self.signal_exit.set()
@@ -90,8 +93,13 @@ class RobotInspectionService:
         ):
             self.logger.warning("Inspection callback thread died - restarting")
             self.inspection_callback_thread.join()
+            if self.inspection_callback_function is None:
+                self.inspection_callback_thread = None
+                return
             try:
-                self.inspection_callback_thread.start()
+                self.register_and_monitor_inspection_callback(
+                    self.inspection_callback_function
+                )
             except RuntimeError as e:
                 self.logger.error(f"Could not restart inspection callback thread: {e}")
 
