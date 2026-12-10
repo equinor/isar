@@ -78,7 +78,7 @@ def _start_threads(
     state_machine: StateMachine = injector.state_machine()
     robot_interface: RobotInterface = injector.robot_interface()
     events: Events = injector.events()
-    robot: RobotService = injector.robot()
+    robot_service: RobotService = injector.robot()
     inspection_service: RobotInspectionService = injector.inspection_service()
 
     api: API = injector.api()
@@ -101,7 +101,7 @@ def _start_threads(
     threads.append(inspection_service_thread)
 
     robot_service_thread: Thread = Thread(
-        target=robot.run, name="Robot service", daemon=True
+        target=robot_service.run, name="Robot service", daemon=True
     )
     robot_service_thread.start()
     threads.append(robot_service_thread)
@@ -164,7 +164,7 @@ def start() -> None:
     print_startup_info()
 
     api: API = injector.api()
-    robot: RobotService = injector.robot()
+    robot_service: RobotService = injector.robot_service()
     threads: list[Thread] = []
     telemetry_threads: list[MqttTelemetryPublisher] = []
     shutdown_requested = Event()
@@ -193,7 +193,7 @@ def start() -> None:
         api.server.should_exit = True
         if not stop_telemetry_publishers(telemetry_threads):
             exit_code = 1
-        if robot.mission_recorder is not None:
-            robot.mission_recorder.close()
+        if robot_service.mission_recorder is not None:
+            robot_service.mission_recorder.close()
 
     sys.exit(exit_code)

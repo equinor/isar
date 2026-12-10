@@ -75,8 +75,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         storage_handlers_temp.append(blob_storage)
     storage_handlers = providers.List(*storage_handlers_temp)
 
-    # Robot
-    robot = providers.Singleton(
+    # Robot service
+    robot_service = providers.Singleton(
         RobotService,
         events=events,
         robot=robot_interface,
