@@ -122,7 +122,11 @@ class StateMachine:
                     settings.ISAR_ID,
                     value=RobotStartupMode.Lockdown,
                 )
-            elif current_state.name == States.Maintenance:
+            elif current_state.name in [
+                States.Maintenance,
+                States.StoppingReturnHomeDueToMaintenance,
+                States.StoppingDueToMaintenance,
+            ]:
                 change_persistent_robot_state(
                     settings.ISAR_ID,
                     value=RobotStartupMode.Maintenance,
