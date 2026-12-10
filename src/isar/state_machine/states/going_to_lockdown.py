@@ -58,6 +58,9 @@ transition_with_existing_mission: TransitionDef[None, None] = TransitionDef(stat
 transition_with_existing_mission_and_respond_to_api: TransitionDef[None, None] = (
     TransitionDef(state, side_effects=(_respond,))
 )
+transition_and_start_return_home: TransitionDef[None, None] = TransitionDef(
+    state, side_effects=(_request_return_home,)
+)
 transition_and_start_return_home_and_respond_to_api: TransitionDef[None, None] = (
     TransitionDef(state, side_effects=(_respond, _request_return_home))
 )

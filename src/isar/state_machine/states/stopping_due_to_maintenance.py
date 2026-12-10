@@ -44,13 +44,6 @@ state: StateDef[str] = StateDef(
                     lambda _, __: "Failed to stop mission when entering maintenance mode",
                     side_effects=(
                         HandlerEffect(
-                            OutputEvent.api_response(lambda a: a.set_maintenance_mode),
-                            lambda _, __: MaintenanceResponse(
-                                is_maintenance_mode=False,
-                                failure_reason="Failed to stop ongoing mission",
-                            ),
-                        ),
-                        HandlerEffect(
                             OutputEvent.mqtt(lambda q: q.publish_mission_result),
                             lambda mission_id, _: MissionResultStatus(
                                 mission_id,
@@ -65,7 +58,7 @@ state: StateDef[str] = StateDef(
             event=lambda e: e.action_requests.stop_mission.success,
             branches=(
                 Branch(
-                    Maintenance.transition_and_respond_to_api,
+                    Maintenance.transition_without_replying_to_API,
                     transition_when=lambda _, stop_result: isinstance(
                         stop_result, MissionCompleted
                     ),
@@ -77,7 +70,7 @@ state: StateDef[str] = StateDef(
                     ),
                 ),
                 Branch(
-                    Maintenance.transition_and_respond_to_api,
+                    Maintenance.transition_without_replying_to_API,
                     side_effects=(
                         HandlerEffect(
                             OutputEvent.mqtt(lambda q: q.publish_mission_aborted),
@@ -95,6 +88,10 @@ transition_and_stop_mission: TransitionDef[str, str] = TransitionDef(
     state,
     forward_transition_parameter,
     side_effects=(
+        TransitionEffect(
+            OutputEvent.api_response(lambda a: a.set_maintenance_mode),
+            lambda _: MaintenanceResponse(is_maintenance_mode=True),
+        ),
         TransitionEffect(
             OutputEvent.robot_request(lambda a: a.stop_mission),
             lambda _: EmptyMessage(),

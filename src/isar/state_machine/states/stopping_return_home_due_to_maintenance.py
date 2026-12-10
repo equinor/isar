@@ -6,7 +6,6 @@ from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
     Branch,
     EventHandler,
-    HandlerEffect,
     StateDef,
     TransitionDef,
     TransitionEffect,
@@ -23,15 +22,6 @@ state: StateDef[None] = StateDef(
                 Branch(
                     InterventionNeeded.transition,
                     lambda _, __: "Failed to stop return home when entering maintenance mode",
-                    side_effects=(
-                        HandlerEffect(
-                            OutputEvent.api_response(lambda a: a.set_maintenance_mode),
-                            lambda _, __: MaintenanceResponse(
-                                is_maintenance_mode=False,
-                                failure_reason="Failed to stop ongoing return home mission",
-                            ),
-                        ),
-                    ),
                 ),
             ),
         ),
@@ -39,7 +29,7 @@ state: StateDef[None] = StateDef(
             event=lambda e: e.action_requests.stop_mission.success,
             branches=(
                 Branch(
-                    Maintenance.transition_and_respond_to_api,
+                    Maintenance.transition_without_replying_to_API,
                 ),
             ),
         ),
@@ -51,6 +41,10 @@ transition_and_stop_return_home: TransitionDef[None, None] = TransitionDef(
     state,
     forward_transition_parameter,
     side_effects=(
+        TransitionEffect(
+            OutputEvent.api_response(lambda a: a.set_maintenance_mode),
+            lambda _: MaintenanceResponse(is_maintenance_mode=True),
+        ),
         TransitionEffect(
             OutputEvent.robot_request(lambda a: a.stop_mission),
             lambda _: EmptyMessage(),
