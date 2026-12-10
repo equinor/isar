@@ -1,16 +1,27 @@
 import asyncio
+import logging
+from collections.abc import Callable
+from threading import Event as ThreadEvent
 
 import pytest
 from pytest_mock import MockerFixture
 
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Events, MissionCompleted
+from isar.robot.robot_pause_mission import robot_pause_mission
+from isar.robot.robot_resume_mission import robot_resume_mission
+from isar.robot.robot_return_home import robot_return_home
 from isar.robot.robot_service import RobotService
+from isar.robot.robot_start_mission import robot_start_mission
+from isar.robot.robot_stop_mission import robot_stop_mission
+from isar.robot.robot_update_exclusion_polygons import robot_update_exclusion_polygons
 from robot_interface.models.exceptions.robot_exceptions import (
     ErrorMessage,
     ErrorReason,
     RobotAlreadyHomeException,
     RobotException,
+    RobotInfeasibleMissionException,
+    RobotNoMissionRunningException,
 )
 from robot_interface.models.mission.mission import Mission
 from robot_interface.models.mission.status import MissionStatus, TaskStatus
@@ -311,3 +322,205 @@ def test_monitor_mission_reports_failure_on_mission_status_exception() -> None:
     assert failure is not None
     assert failure.error_reason == ErrorReason.RobotMissionStatusException
     assert events.action_requests.execute_mission.success.consume_event() is None
+
+
+_RobotActionFunc = Callable[
+    [ThreadEvent, StubRobot, logging.Logger], ErrorMessage | None
+]
+
+_RETRYING_ACTIONS: list[tuple[str, _RobotActionFunc]] = [
+    ("pause", robot_pause_mission),
+    ("resume", robot_resume_mission),
+    ("stop", robot_stop_mission),
+    (
+        "update_exclusion_polygons",
+        lambda signal_exit, robot, logger: robot_update_exclusion_polygons(
+            signal_exit, robot, logger, []
+        ),
+    ),
+]
+
+_ALL_ROBOT_ACTIONS: list[tuple[str, _RobotActionFunc]] = [
+    *_RETRYING_ACTIONS,
+    (
+        "initiate_mission",
+        lambda signal_exit, robot, logger: robot_start_mission(
+            signal_exit,
+            robot,
+            logger,
+            Mission(id="id", name="Mission", tasks=[StubTask.take_image()]),
+        ),
+    ),
+    (
+        "initiate_return_home",
+        lambda signal_exit, robot, logger: robot_return_home(
+            signal_exit, robot, logger, "return-home-id"
+        ),
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("method_name", "helper"),
+    _ALL_ROBOT_ACTIONS,
+    ids=[m for m, _ in _ALL_ROBOT_ACTIONS],
+)
+def test_robot_action_cancels_when_signal_exit_is_set(
+    mocker: MockerFixture,
+    method_name: str,
+    helper: _RobotActionFunc,
+) -> None:
+    robot = StubRobot()
+    robot_method = mocker.patch.object(robot, method_name)
+    signal_exit = ThreadEvent()
+    signal_exit.set()
+
+    error = helper(signal_exit, robot, logging.getLogger("robot"))
+
+    assert error is not None
+    robot_method.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("method_name", "helper"), _RETRYING_ACTIONS, ids=[m for m, _ in _RETRYING_ACTIONS]
+)
+def test_retrying_robot_action_exhausts_retry_limit(
+    mocker: MockerFixture,
+    method_name: str,
+    helper: _RobotActionFunc,
+) -> None:
+    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.0)
+    mocker.patch.object(settings, "ROBOT_REQUEST_ATTEMPTS_LIMIT", 3)
+    robot = StubRobot()
+    robot_method = mocker.patch.object(
+        robot,
+        method_name,
+        side_effect=RobotException(
+            error_reason=ErrorReason.RobotCommunicationException,
+            error_description="temporary failure",
+        ),
+    )
+
+    error = helper(ThreadEvent(), robot, logging.getLogger("robot"))
+
+    assert robot_method.call_count == 3
+    assert error is not None
+    assert error.error_reason == ErrorReason.RobotCommunicationException
+    assert "temporary failure" in error.error_description
+
+
+@pytest.mark.parametrize(
+    ("method_name", "helper"), _RETRYING_ACTIONS, ids=[m for m, _ in _RETRYING_ACTIONS]
+)
+def test_retrying_robot_action_succeeds_after_temporary_failure(
+    mocker: MockerFixture,
+    method_name: str,
+    helper: _RobotActionFunc,
+) -> None:
+    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.0)
+    robot = StubRobot()
+    robot_method = mocker.patch.object(
+        robot,
+        method_name,
+        side_effect=[
+            RobotException(
+                error_reason=ErrorReason.RobotCommunicationException,
+                error_description="temporary",
+            ),
+            None,
+        ],
+    )
+
+    error = helper(ThreadEvent(), robot, logging.getLogger("robot"))
+
+    assert error is None
+    assert robot_method.call_count == 2
+
+
+def test_robot_stop_mission_treats_no_mission_running_as_success(
+    mocker: MockerFixture,
+) -> None:
+    robot = StubRobot()
+    stop_mock = mocker.patch.object(
+        robot, "stop", side_effect=RobotNoMissionRunningException("no mission")
+    )
+
+    error = robot_stop_mission(ThreadEvent(), robot, logging.getLogger("robot"))
+
+    assert error is None
+    assert stop_mock.call_count == 1
+
+
+@pytest.mark.parametrize(
+    ("method_name", "helper"),
+    [("pause", robot_pause_mission), ("resume", robot_resume_mission)],
+)
+def test_pause_and_resume_do_not_retry_no_mission_running(
+    mocker: MockerFixture,
+    method_name: str,
+    helper: _RobotActionFunc,
+) -> None:
+    robot = StubRobot()
+    robot_method = mocker.patch.object(
+        robot,
+        method_name,
+        side_effect=RobotNoMissionRunningException("no mission"),
+    )
+
+    error = helper(ThreadEvent(), robot, logging.getLogger("robot"))
+
+    assert robot_method.call_count == 1
+    assert error == ErrorMessage(
+        error_reason=ErrorReason.RobotNoMissionRunningException,
+        error_description="no mission",
+    )
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        RobotInfeasibleMissionException("infeasible"),
+        RobotException(ErrorReason.RobotCommunicationException, "comm error"),
+    ],
+)
+def test_robot_start_mission_returns_error_on_exception(
+    mocker: MockerFixture,
+    mission: Mission,
+    exception: RobotException,
+) -> None:
+    robot = StubRobot()
+    mocker.patch.object(robot, "initiate_mission", side_effect=exception)
+
+    error = robot_start_mission(
+        ThreadEvent(), robot, logging.getLogger("robot"), mission
+    )
+
+    assert error == ErrorMessage(
+        error_reason=exception.error_reason,
+        error_description=exception.error_description,
+    )
+
+
+@pytest.mark.parametrize(
+    "exception",
+    [
+        RobotAlreadyHomeException("already home"),
+        RobotInfeasibleMissionException("infeasible"),
+        RobotException(ErrorReason.RobotCommunicationException, "comm error"),
+    ],
+)
+def test_robot_return_home_returns_error_on_exception(
+    mocker: MockerFixture,
+    exception: RobotException,
+) -> None:
+    robot = StubRobot()
+    mocker.patch.object(robot, "initiate_return_home", side_effect=exception)
+
+    error = robot_return_home(
+        ThreadEvent(), robot, logging.getLogger("robot"), "return-home-id"
+    )
+
+    assert error == ErrorMessage(
+        error_reason=exception.error_reason,
+        error_description=exception.error_description,
+    )
