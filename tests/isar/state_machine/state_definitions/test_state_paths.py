@@ -462,3 +462,26 @@ def test_restart_does_not_abandon_maintenance_or_lockdown(
         )
         if path is not None:
             pytest.fail(describe([request_edge, *path]))
+
+
+def test_no_api_request_is_answered_twice(events: Events) -> None:
+    edges = collect_edges(events)
+
+    def check(api_event: APIEvent) -> None:
+        request = api_event.request
+        response = api_event.trigger_response
+        for response_edge in edges:
+            if response not in response_edge.effects:
+                continue
+            path = find_invalid_transition_path(
+                edges,
+                start=response_edge.target,
+                forbidden=lambda e: response in e.effects and e.trigger is not request,
+                satisfied_by=lambda e: e.trigger is request,
+            )
+            if path is not None:
+                pytest.fail(describe([response_edge, *path]))
+
+    for api_event in vars(events.api_requests).values():
+        if isinstance(api_event, APIEvent):
+            check(api_event)
