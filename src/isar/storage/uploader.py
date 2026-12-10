@@ -42,8 +42,8 @@ class Uploader:
         ----------
         storage_handlers : List[StorageInterface]
             List of handlers for different upload options
-        mqtt_publisher : MqttClientInterface
-            The client used to publish results to MQTT
+        mqtt_queue : MQTTQueue
+            The queue used to publish results to MQTT
         """
         self.storage_handlers: list[StorageInterface] = storage_handlers
         self.mqtt_queue: MQTTQueue = mqtt_queue
