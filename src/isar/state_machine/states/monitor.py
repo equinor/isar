@@ -4,7 +4,6 @@ import isar.state_machine.states.stopping as Stopping
 import isar.state_machine.states.stopping_due_to_maintenance as StoppingDueToMaintenance
 import isar.state_machine.states.stopping_go_to_lockdown as StoppingGoToLockdown
 import isar.state_machine.states.stopping_go_to_recharge as StoppingGoToRecharge
-from isar.apis.models.models import MissionStartResponse
 from isar.models.mqtt_queue import MissionResultStatus
 from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
@@ -75,7 +74,7 @@ state: StateDef[str] = StateDef(
             ),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.battery_below_mission_threshold,
+            event=lambda e: e.async_events.battery_below_mission_threshold,
             branches=(
                 Branch(
                     StoppingGoToRecharge.transition_and_stop_mission,
@@ -118,20 +117,6 @@ transition_and_start_mission: TransitionDef[Mission, str] = TransitionDef(
     state,
     lambda mission: mission.id,
     side_effects=(_request_execute_mission, _publish_in_progress),
-)
-transition_and_start_mission_and_respond_to_api: TransitionDef[Mission, str] = (
-    TransitionDef(
-        state,
-        lambda mission: mission.id,
-        side_effects=(
-            _request_execute_mission,
-            _publish_in_progress,
-            TransitionEffect(
-                OutputEvent.api_response(lambda a: a.start_mission),
-                lambda _: MissionStartResponse(mission_started=True),
-            ),
-        ),
-    )
 )
 transition_with_existing_mission: TransitionDef[str, str] = TransitionDef(
     state, forward_transition_parameter

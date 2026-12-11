@@ -47,7 +47,7 @@ state: StateDef[None] = StateDef(
             branches=(Branch(Maintenance.transition_and_respond_to_api),),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.robot_status_update,
+            event=lambda e: e.async_events.robot_status_update,
             branches=(
                 Branch(
                     Home.transition,

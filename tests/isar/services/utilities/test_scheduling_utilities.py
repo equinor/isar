@@ -57,12 +57,7 @@ def test_state_machine_ready_to_receive_mission(
     all_states = list(all_states_dict.keys())
 
     event_mappings: dict[APIEvent, list[States]] = {
-        api_events.start_mission: [
-            States.Home,
-            States.AwaitNextMission,
-            States.ReturningHome,
-            States.ReturnHomePaused,
-        ],
+        api_events.schedule_mission: all_states,
         api_events.stop_mission: [
             States.Monitor,
             States.GoingToRechargingWithMission,
@@ -117,13 +112,13 @@ def test_mission_already_started_causes_conflict(
 ) -> None:
     mocker.patch.object(settings, "QUEUE_TIMEOUT", 2)
     start_mission_thread: Thread = Thread(
-        target=scheduling_utilities.start_mission,
+        target=scheduling_utilities.schedule_mission,
         args=[DummyMissionDefinition.default_mission],
     )
     start_mission_thread.start()
 
     with pytest.raises(HTTPException) as err:
-        scheduling_utilities.start_mission(DummyMissionDefinition.default_mission)
+        scheduling_utilities.schedule_mission(DummyMissionDefinition.default_mission)
     start_mission_thread.join()
     assert err.value.status_code == HTTPStatus.CONFLICT
 

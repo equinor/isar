@@ -36,11 +36,7 @@ import isar.state_machine.states.stopping_paused_return_home as StoppingPausedRe
 import isar.state_machine.states.stopping_return_home as StoppingReturnHome
 import isar.state_machine.states.stopping_return_home_due_to_maintenance as StoppingReturnHomeDueToMaintenance
 import isar.state_machine.states.unknown_status as UnknownStatus
-from isar.apis.models.models import (
-    LockdownResponse,
-    MaintenanceResponse,
-    MissionStartResponse,
-)
+from isar.apis.models.models import LockdownResponse, MaintenanceResponse
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Event, Events, MissionCompleted
 from isar.state_machine.state import StateDef
@@ -133,7 +129,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY, States.StoppingGoToLockdown, robot={"stop_mission": ANY}
                 ),
-                events.robot_async_events.battery_below_mission_threshold: Expect(
+                events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": ANY}
                 ),
                 events.api_requests.set_maintenance_mode.request: Expect(
@@ -429,10 +425,10 @@ def state_cases(events: Events) -> list[StateCases]:
             Recharging.state,
             None,
             on={
-                events.robot_async_events.battery_above_recharge_threshold: Expect(
+                events.async_events.battery_above_recharge_threshold: Expect(
                     EMPTY, States.Home
                 ),
-                events.robot_async_events.robot_status_update: Expect(
+                events.async_events.robot_status_update: Expect(
                     RobotStatus.Offline, States.Offline
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
@@ -447,7 +443,7 @@ def state_cases(events: Events) -> list[StateCases]:
             RechargingWithMission.state,
             MISSION,
             on={
-                events.robot_async_events.battery_above_recharge_threshold: Expect(
+                events.async_events.battery_above_recharge_threshold: Expect(
                     EMPTY,
                     States.Monitor,
                     robot={"execute_mission": MISSION},
@@ -459,7 +455,7 @@ def state_cases(events: Events) -> list[StateCases]:
                     api={"stop_mission": ANY},
                     mqtt=[mission_status(MissionStatus.Cancelled)],
                 ),
-                events.robot_async_events.robot_status_update: Expect(
+                events.async_events.robot_status_update: Expect(
                     RobotStatus.Offline,
                     States.Offline,
                     mqtt=[mission_status(MissionStatus.Failed)],
@@ -532,10 +528,9 @@ def state_cases(events: Events) -> list[StateCases]:
                     api={"send_to_lockdown": LockdownResponse(lockdown_started=True)},
                     robot={"return_home": ANY},
                 ),
-                events.api_requests.start_mission.request: Expect(
+                events.async_events.mission_ready: Expect(
                     MISSION,
                     States.Monitor,
-                    api={"start_mission": MissionStartResponse(mission_started=True)},
                     robot={"execute_mission": MISSION},
                     mqtt=[mission_status(MissionStatus.InProgress)],
                     param_after="id",
@@ -549,7 +544,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY, States.Maintenance, api=MAINTENANCE_STARTED
                 ),
-                events.robot_async_events.battery_below_mission_threshold: Expect(
+                events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.GoingToRecharging, robot={"return_home": ANY}
                 ),
             },
@@ -558,10 +553,10 @@ def state_cases(events: Events) -> list[StateCases]:
             Home.state,
             None,
             on={
-                events.robot_async_events.battery_below_mission_threshold: Expect(
+                events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.Recharging
                 ),
-                events.robot_async_events.robot_status_update: {
+                events.async_events.robot_status_update: {
                     "teleoperation": Expect(
                         RobotStatus.TeleOperation, States.Maintenance
                     ),
@@ -570,10 +565,9 @@ def state_cases(events: Events) -> list[StateCases]:
                     "offline": Expect(RobotStatus.Offline, States.Offline),
                     "busy": Expect(RobotStatus.Busy, States.UnknownStatus),
                 },
-                events.api_requests.start_mission.request: Expect(
+                events.async_events.mission_ready: Expect(
                     MISSION,
                     States.Monitor,
-                    api={"start_mission": MissionStartResponse(mission_started=True)},
                     robot={"execute_mission": MISSION},
                     mqtt=[mission_status(MissionStatus.InProgress)],
                     param_after="id",
@@ -614,7 +608,7 @@ def state_cases(events: Events) -> list[StateCases]:
                     api={"resume_mission": ANY},
                     robot={"resume_mission": ANY},
                 ),
-                events.robot_async_events.battery_below_mission_threshold: Expect(
+                events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": ANY}
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
@@ -675,14 +669,9 @@ def state_cases(events: Events) -> list[StateCases]:
                         ],
                     ),
                 },
-                events.api_requests.start_mission.request: Expect(
+                events.async_events.mission_ready: Expect(
                     MISSION,
                     States.StoppingReturnHome,
-                    api={
-                        "start_mission": MissionStartResponse(
-                            mission_id="id", mission_started=True
-                        )
-                    },
                     robot={"stop_mission": ANY},
                 ),
                 events.api_requests.pause_mission.request: Expect(
@@ -696,7 +685,7 @@ def state_cases(events: Events) -> list[StateCases]:
                     States.GoingToLockdown,
                     api={"send_to_lockdown": LockdownResponse(lockdown_started=True)},
                 ),
-                events.robot_async_events.battery_below_mission_threshold: Expect(
+                events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.GoingToRecharging
                 ),
                 events.action_requests.return_home.success: Expect(EMPTY, States.Home),
@@ -729,14 +718,9 @@ def state_cases(events: Events) -> list[StateCases]:
                     api={"resume_mission": ANY},
                     robot={"resume_mission": ANY},
                 ),
-                events.api_requests.start_mission.request: Expect(
+                events.async_events.mission_ready: Expect(
                     MISSION,
                     States.StoppingPausedReturnHome,
-                    api={
-                        "start_mission": MissionStartResponse(
-                            mission_id="id", mission_started=True
-                        )
-                    },
                     robot={"stop_mission": ANY},
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
@@ -750,7 +734,7 @@ def state_cases(events: Events) -> list[StateCases]:
                     States.StoppingReturnHomeDueToMaintenance,
                     robot={"stop_mission": ANY},
                 ),
-                events.robot_async_events.battery_below_mission_threshold: Expect(
+                events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.ReturningHome
                 ),
             },
@@ -771,7 +755,7 @@ def state_cases(events: Events) -> list[StateCases]:
             UnknownStatus.state,
             None,
             on={
-                events.robot_async_events.robot_status_update: {
+                events.async_events.robot_status_update: {
                     "busy": Expect(
                         RobotStatus.Busy,
                         States.InterventionNeeded,
@@ -795,7 +779,7 @@ def state_cases(events: Events) -> list[StateCases]:
             Offline.state,
             None,
             on={
-                events.robot_async_events.robot_status_update: {
+                events.async_events.robot_status_update: {
                     "teleoperation": Expect(
                         RobotStatus.TeleOperation, States.Maintenance
                     ),
@@ -820,7 +804,7 @@ def state_cases(events: Events) -> list[StateCases]:
             InterventionNeeded.state,
             None,
             on={
-                events.robot_async_events.robot_status_update: {
+                events.async_events.robot_status_update: {
                     "home": Expect(RobotStatus.Home, States.Home),
                     "not home": Expect(
                         RobotStatus.Available, States.InterventionNeeded
@@ -912,7 +896,7 @@ def test_await_next_mission_returns_home_after_delay(
 def test_entering_home_discards_outdated_robot_status(
     state_machine_driver: StateMachineDriver,
 ) -> None:
-    state_machine_driver.events.robot_async_events.robot_status_update.trigger_event(
+    state_machine_driver.events.async_events.robot_status_update.trigger_event(
         RobotStatus.Busy
     )
     state_machine_driver.enter(ReturningHome.state, 0)
@@ -923,6 +907,4 @@ def test_entering_home_discards_outdated_robot_status(
         )
         is States.Home
     )
-    assert (
-        not state_machine_driver.events.robot_async_events.robot_status_update.has_event()
-    )
+    assert not state_machine_driver.events.async_events.robot_status_update.has_event()

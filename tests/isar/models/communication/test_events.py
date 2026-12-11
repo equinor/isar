@@ -3,7 +3,7 @@ import pytest
 from isar.models.events import Event, Events
 
 
-@pytest.mark.parametrize("command", ["start_mission", "stop_mission"])
+@pytest.mark.parametrize("command", ["schedule_mission", "stop_mission"])
 def test_api_command_queues_hold_one_message(command: str) -> None:
     events = Events()
 

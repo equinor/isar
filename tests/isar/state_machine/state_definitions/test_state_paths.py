@@ -92,7 +92,7 @@ def test_mission_result_is_reported_before_a_new_mission_starts(
     path = find_invalid_transition_path(
         collect_edges(events),
         start=States.Monitor,
-        forbidden=lambda e: e.trigger is events.api_requests.start_mission.request,
+        forbidden=lambda e: e.trigger is events.async_events.mission_ready,
         satisfied_by=lambda e: any(effect in result_publishers for effect in e.effects),
     )
     if path is not None:
@@ -215,12 +215,15 @@ def test_no_orphaned_handlers_or_unused_events(events: Events) -> None:
 
     expected_events: list[Event] = []
     for api_event in vars(events.api_requests).values():
-        if isinstance(api_event, APIEvent):
+        if (
+            isinstance(api_event, APIEvent)
+            and api_event is not events.api_requests.schedule_mission
+        ):
             expected_events.append(api_event.request)
     for action in vars(events.action_requests).values():
         if isinstance(action, RobotActionEvent):
             expected_events.extend((action.success, action.failure))
-    for async_event in vars(events.robot_async_events).values():
+    for async_event in vars(events.async_events).values():
         if isinstance(async_event, Event):
             expected_events.append(async_event)
 
@@ -309,7 +312,7 @@ def test_lockdown_and_maintenance_boundaries(events: Events) -> None:
     edges = collect_edges(events)
     release_maintenance = events.api_requests.release_from_maintenance_mode.request
     release_lockdown = events.api_requests.release_from_lockdown.request
-    start_mission = events.api_requests.start_mission.request
+    mission_ready = events.async_events.mission_ready
 
     bad_maintenance_exits = [
         describe([e])
@@ -334,7 +337,7 @@ def test_lockdown_and_maintenance_boundaries(events: Events) -> None:
         path = find_invalid_transition_path(
             edges,
             start=lockdown_state,
-            forbidden=lambda e: e.trigger is start_mission,
+            forbidden=lambda e: e.trigger is mission_ready,
             satisfied_by=lambda e: e.trigger is release_lockdown
             or e.target == States.InterventionNeeded,
         )
@@ -344,7 +347,7 @@ def test_lockdown_and_maintenance_boundaries(events: Events) -> None:
     path = find_invalid_transition_path(
         edges,
         start=States.StoppingDueToMaintenance,
-        forbidden=lambda e: e.trigger is start_mission,
+        forbidden=lambda e: e.trigger is mission_ready,
         satisfied_by=lambda e: e.trigger is release_maintenance
         or e.target == States.InterventionNeeded,
     )
@@ -369,8 +372,7 @@ def test_mission_result_is_not_published_twice_for_the_same_mission(
             forbidden=lambda e: any(
                 effect in result_publishers for effect in e.effects
             ),
-            satisfied_by=lambda e: e.trigger
-            is events.api_requests.start_mission.request,
+            satisfied_by=lambda e: e.trigger is events.async_events.mission_ready,
         )
         if path is not None:
             pytest.fail(describe([publish_edge, *path]))

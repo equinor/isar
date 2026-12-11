@@ -27,14 +27,14 @@ state: StateDef[None] = StateDef(
             ),
         ),
         EventHandler(
-            event=lambda e: e.robot_async_events.battery_below_mission_threshold,
+            event=lambda e: e.async_events.battery_below_mission_threshold,
             branches=(Branch(ReturningHome.transition_with_existing_mission),),
         ),
         EventHandler(
-            event=lambda e: e.api_requests.start_mission.request,
+            event=lambda e: e.async_events.mission_ready,
             branches=(
                 Branch(
-                    StoppingPausedReturnHome.transition_and_stop_return_home_and_respond_to_api,
+                    StoppingPausedReturnHome.transition_and_stop_return_home,
                     forward_event,
                 ),
             ),

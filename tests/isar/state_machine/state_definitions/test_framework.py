@@ -34,7 +34,7 @@ def _source(calls: list[str]) -> StateDef[int]:
         name=States.Monitor,
         handlers=lambda: (
             EventHandler(
-                event=lambda e: e.robot_async_events.robot_status_update,
+                event=lambda e: e.async_events.robot_status_update,
                 branches=(
                     Branch(
                         to_target,
@@ -78,7 +78,7 @@ def test_first_matching_branch_is_taken_and_side_effects_run_in_order(
     state_machine_driver.enter(_source(calls), 1)
 
     new_state = state_machine_driver.send(
-        state_machine_driver.events.robot_async_events.robot_status_update,
+        state_machine_driver.events.async_events.robot_status_update,
         RobotStatus.Busy,
     )
 
@@ -94,15 +94,13 @@ def test_event_matching_no_branch_is_consumed_and_ignored(
     state_machine_driver.enter(_source(calls), 1)
 
     new_state = state_machine_driver.send(
-        state_machine_driver.events.robot_async_events.robot_status_update,
+        state_machine_driver.events.async_events.robot_status_update,
         RobotStatus.Available,
     )
 
     assert new_state is States.Monitor
     assert calls == []
-    assert (
-        not state_machine_driver.events.robot_async_events.robot_status_update.has_event()
-    )
+    assert not state_machine_driver.events.async_events.robot_status_update.has_event()
 
 
 def test_events_not_handled_by_the_state_are_left_in_their_queue(
@@ -110,7 +108,7 @@ def test_events_not_handled_by_the_state_are_left_in_their_queue(
 ) -> None:
     state_machine_driver.enter(_source([]), 1)
     battery_low = (
-        state_machine_driver.events.robot_async_events.battery_below_mission_threshold
+        state_machine_driver.events.async_events.battery_below_mission_threshold
     )
 
     new_state = state_machine_driver.send(battery_low, EmptyMessage())
@@ -151,7 +149,7 @@ def test_exit_signal_stops_the_state_without_transitioning(
 def test_clear_event_discards_what_is_waiting_when_the_transition_is_entered(
     state_machine_driver: StateMachineDriver,
 ) -> None:
-    status = state_machine_driver.events.robot_async_events.robot_status_update
+    status = state_machine_driver.events.async_events.robot_status_update
     status.trigger_event(RobotStatus.Busy)
     entry: TransitionDef[None, str] = TransitionDef(
         _target,
