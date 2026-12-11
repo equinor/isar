@@ -1,5 +1,4 @@
 import isar.state_machine.states.monitor as Monitor
-from isar.apis.models.models import LockdownResponse
 from isar.models.events import AbortedMission, EmptyMessage
 from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
@@ -8,7 +7,6 @@ from isar.state_machine.state import (
     HandlerEffect,
     StateDef,
     TransitionDef,
-    TransitionEffect,
     forward_state_parameter,
     forward_transition_parameter,
 )
@@ -36,15 +34,7 @@ state: StateDef[AbortedMission] = StateDef(
 )
 
 
-transition_and_respond_to_api: TransitionDef[AbortedMission, AbortedMission] = (
-    TransitionDef(
-        state,
-        forward_transition_parameter,
-        side_effects=(
-            TransitionEffect(
-                OutputEvent.api_response(lambda a: a.send_to_lockdown),
-                lambda _: LockdownResponse(lockdown_started=True),
-            ),
-        ),
-    )
+transition: TransitionDef[AbortedMission, AbortedMission] = TransitionDef(
+    state,
+    forward_transition_parameter,
 )

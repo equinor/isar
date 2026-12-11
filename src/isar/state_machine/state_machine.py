@@ -43,7 +43,7 @@ class StateMachine:
 
         self.signal_exit: Event[EmptyMessage] = Event("signal_state_machine_exit")
 
-        initial_transition = Transition(UnknownStatus.transition, None)
+        self._initial_transition = Transition(UnknownStatus.transition, None)
         if not settings.USE_DB:
             self.logger.warning(
                 "Not using ISAR database. Restarting ISAR will forget the state, including maintenance mode. "
@@ -54,25 +54,24 @@ class StateMachine:
                 f"Connected to robot status database and the startup mode was: {robot_startup_mode}. "
             )
             if robot_startup_mode == RobotStartupMode.Maintenance:
-                initial_transition = Transition(Maintenance.transition, None)
+                self._initial_transition = Transition(Maintenance.transition, None)
             elif robot_startup_mode == RobotStartupMode.Lockdown:
-                initial_transition = Transition(
-                    GoingToLockdown.transition_with_existing_mission, None
+                self._initial_transition = Transition(
+                    GoingToLockdown.transition_and_start_return_home, None
                 )
-
-        self.current_state: State = self._transition_to_state(initial_transition)
 
         self.transitions_list: deque[States] = deque(
             [], settings.STATE_TRANSITIONS_LOG_LENGTH
         )
 
+        self.current_state: State = self._build_state(self._initial_transition)
+
         self.state_metrics_publisher: StateMetricsPublisher = StateMetricsPublisher(
             current_state_provider=lambda: self.current_state.name
         )
 
-    def _transition_to_state[A](self, transition: Transition[A]) -> State:
+    def _build_state[A](self, transition: Transition[A]) -> State:
         entry = transition.transition_definition
-        entry.run_effects(self.events, transition.transition_input)
         return State(
             entry.state_definition,
             entry.state_param(transition.transition_input),
@@ -80,14 +79,26 @@ class StateMachine:
             self.signal_exit,
         )
 
+    def _transition_to_state[A](self, transition: Transition[A]) -> State:
+        next_state = self._build_state(transition)
+        self.current_state = next_state
+        self.update_state(next_state)
+        transition.transition_definition.run_effects(
+            self.events, transition.transition_input
+        )
+        return next_state
+
     def current_state_handles_event(self, event: Event) -> bool:
         return self.current_state.handles_event(event)
 
     def run(self) -> None:
         """Runs the state machine loop."""
         try:
+            self.update_state(self.current_state)
+            self._initial_transition.transition_definition.run_effects(
+                self.events, self._initial_transition.transition_input
+            )
             while True:
-                self.update_state(self.current_state)
                 transition = self.current_state.run()
 
                 if transition is None:  # Expected when the thread is killed
@@ -99,7 +110,7 @@ class StateMachine:
                 self.logger.debug(
                     f"Transitioning from {self.current_state.name.name} to {transition.transition_definition.state_definition.name.name}"
                 )
-                self.current_state = self._transition_to_state(transition)
+                self._transition_to_state(transition)
         except Exception as e:  # noqa: BLE001
             self.logger.error(f"Unhandled exception in state machine: {e!s}")
 
@@ -122,7 +133,11 @@ class StateMachine:
                     settings.ISAR_ID,
                     value=RobotStartupMode.Lockdown,
                 )
-            elif current_state.name == States.Maintenance:
+            elif current_state.name in [
+                States.Maintenance,
+                States.StoppingReturnHomeDueToMaintenance,
+                States.StoppingDueToMaintenance,
+            ]:
                 change_persistent_robot_state(
                     settings.ISAR_ID,
                     value=RobotStartupMode.Maintenance,

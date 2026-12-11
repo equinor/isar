@@ -3,9 +3,18 @@
 from collections.abc import Callable
 
 import pytest
+from pytest_mock import MockerFixture
 
+from isar.config.settings import settings
 from isar.models.events import APIEvent, Event, Events, RobotActionEvent
-from isar.state_machine.state_machine import Edge, collect_edges, collect_handlers
+from isar.services.service_connections.persistent_memory import RobotStartupMode
+from isar.state_machine.state import State
+from isar.state_machine.state_machine import (
+    Edge,
+    StateMachine,
+    collect_edges,
+    collect_handlers,
+)
 from isar.state_machine.states import STATE_MODULES
 from isar.state_machine.states_enum import States
 from tests.isar.state_machine.state_definitions.state_machine_driver import (
@@ -374,3 +383,105 @@ def test_mission_result_is_not_published_twice_for_the_same_mission(
         )
         if path is not None:
             pytest.fail(describe([publish_edge, *path]))
+
+
+@pytest.mark.parametrize(
+    ("request_name", "release_name"),
+    [
+        pytest.param(
+            "set_maintenance_mode",
+            "release_from_maintenance_mode",
+            id="maintenance",
+        ),
+        pytest.param(
+            "send_to_lockdown",
+            "release_from_lockdown",
+            id="lockdown",
+        ),
+    ],
+)
+def test_restart_does_not_abandon_maintenance_or_lockdown(
+    events: Events,
+    all_states_dict: dict[States, State],
+    mocker: MockerFixture,
+    request_name: str,
+    release_name: str,
+) -> None:
+    mocker.patch.object(settings, "USE_DB", True)
+    persisted_mode: list[RobotStartupMode] = [RobotStartupMode.Normal]
+
+    def record_mode(_robot_id: str, value: RobotStartupMode) -> None:
+        persisted_mode[0] = value
+
+    mocker.patch(
+        "isar.state_machine.state_machine.change_persistent_robot_state",
+        side_effect=record_mode,
+    )
+    mocker.patch(
+        "isar.state_machine.state_machine.read_or_create_persistent_mode",
+        side_effect=lambda: persisted_mode[0],
+    )
+
+    # Creates a mock "restart" edge for each state by running StateMachine.update_state
+    # and then making a fresh StateMachine from the persisted RobotStartupMode.
+
+    machine = StateMachine(events=events, mqtt_queue=events.mqtt_queue)
+    restart_trigger: Event[None] = Event("restart")
+    restart_edges: list[Edge] = []
+    for state_name in States:
+        machine.update_state(all_states_dict[state_name])
+        while events.mqtt_queue.get() is not None:
+            pass
+        restarted = StateMachine(events=events, mqtt_queue=events.mqtt_queue)
+        restart_edges.append(
+            Edge(
+                source=state_name,
+                target=restarted.current_state.name,  # The state after a restart
+                trigger=restart_trigger,
+                guard=None,
+                entry=f"{restarted.current_state.name.name}.restart",
+                effects=(),
+            )
+        )
+
+    base_edges = collect_edges(events)
+    edges_with_restarts = [*base_edges, *restart_edges]
+    api_request = getattr(events.api_requests, request_name).request
+    api_release = getattr(events.api_requests, release_name).request
+    start_mission_request = events.api_requests.start_mission.request
+
+    for request_edge in base_edges:
+        if request_edge.trigger is not api_request:
+            continue
+        path = find_invalid_transition_path(
+            edges_with_restarts,
+            start=request_edge.target,
+            forbidden=lambda e: e.trigger is start_mission_request,
+            satisfied_by=lambda e: e.trigger is api_release
+            or e.target == States.InterventionNeeded,
+        )
+        if path is not None:
+            pytest.fail(describe([request_edge, *path]))
+
+
+def test_no_api_request_is_answered_twice(events: Events) -> None:
+    edges = collect_edges(events)
+
+    def check(api_event: APIEvent) -> None:
+        request = api_event.request
+        response = api_event.trigger_response
+        for response_edge in edges:
+            if response not in response_edge.effects:
+                continue
+            path = find_invalid_transition_path(
+                edges,
+                start=response_edge.target,
+                forbidden=lambda e: response in e.effects and e.trigger is not request,
+                satisfied_by=lambda e: e.trigger is request,
+            )
+            if path is not None:
+                pytest.fail(describe([response_edge, *path]))
+
+    for api_event in vars(events.api_requests).values():
+        if isinstance(api_event, APIEvent):
+            check(api_event)
