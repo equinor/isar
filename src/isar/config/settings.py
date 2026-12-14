@@ -86,9 +86,6 @@ class Settings(BaseSettings):
     # FastAPI port
     API_PORT: int = Field(default=3000)
 
-    # Determines how long delay time should be allowed before returning home
-    RETURN_HOME_DELAY: int = Field(default=10)
-
     # Sets how many times the robot should try to return home if a return home fails
     RETURN_HOME_RETRY_LIMIT: int = Field(default=5)
 

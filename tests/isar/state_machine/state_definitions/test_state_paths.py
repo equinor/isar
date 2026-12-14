@@ -48,7 +48,10 @@ def find_invalid_transition_path(
 
 
 def describe(path: list[Edge]) -> str:
-    return " -> ".join(f"{e.source.name} [{e.trigger.name}]" for e in path)
+    return " -> ".join(
+        f"{e.source.name} [{e.trigger.name if e.trigger is not None else 'default'}]"
+        for e in path
+    )
 
 
 def test_forbidden_trigger_takes_precedence_over_effect(events: Events) -> None:
@@ -78,7 +81,7 @@ def test_behaviour_cases_cover_every_branch(
         target = state_machine_driver.send(case.event, case.expect.message)
         state_machine_driver.outputs()
         observed.add((case.start.name, case.event.name, target))
-    # Timer branches are not driven by an event, so they are tested separately
+    # Default transitions are not driven by an event, so they are tested separately
     declared = {
         (e.source, e.trigger.name, e.target)
         for e in collect_edges(events)

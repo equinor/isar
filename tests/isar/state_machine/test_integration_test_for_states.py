@@ -38,13 +38,12 @@ def test_state_machine_transitions_when_running_full_mission(
     scheduling_utilities: SchedulingUtilities,
     mocker: MockerFixture,
 ) -> None:
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
+    mocker.patch.object(StubRobot, "robot_status", return_value=RobotStatus.Home)
 
     state_machine_thread.start()
     robot_service_thread.start()
     wait_until(
-        lambda: States.AwaitNextMission
-        in state_machine_thread.state_machine.transitions_list
+        lambda: States.Home in state_machine_thread.state_machine.transitions_list
         and robot_service_thread.robot_service.status_thread is not None,
         timeout=10,
     )
@@ -68,7 +67,7 @@ def test_state_machine_transitions_when_running_full_mission(
     expected_transitions = deque(
         [
             States.UnknownStatus,
-            States.AwaitNextMission,
+            States.Home,
             States.Monitor,
             States.AwaitNextMission,
             States.ReturningHome,
@@ -99,7 +98,6 @@ def test_state_machine_with_successful_collection(
         id="id", name="Dummy misson", tasks=[StubTask.take_image()]
     )
 
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
     state_machine_thread.start()
 
     robot_service_thread.start()
@@ -146,7 +144,6 @@ def test_state_machine_with_unsuccessful_collection(
         return []
 
     mocker.patch.object(StubRobot, "get_inspections", side_effect=empty_inspections)
-    mocker.patch.object(settings, "RETURN_HOME_DELAY", 0.05)
     state_machine_thread.start()
     robot_service_thread.start()
     wait_until(
@@ -278,6 +275,7 @@ def test_state_machine_with_successful_mission_stop(
             States.Monitor,
             States.Stopping,
             States.AwaitNextMission,
+            States.ReturningHome,
         ]
     )
     wait_until(

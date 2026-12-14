@@ -16,14 +16,7 @@ from isar.services.service_connections.persistent_memory import (
     create_persistent_robot_state,
     read_persistent_robot_state,
 )
-from isar.state_machine.state import (
-    Branch,
-    State,
-    StateDef,
-    TimeoutHandler,
-    Transition,
-    TransitionDef,
-)
+from isar.state_machine.state import Branch, State, StateDef, Transition, TransitionDef
 from isar.state_machine.state_metrics import StateMetricsPublisher
 from isar.state_machine.states import STATE_MODULES
 from isar.state_machine.states import going_to_lockdown as GoingToLockdown
@@ -221,7 +214,7 @@ def read_or_create_persistent_mode() -> RobotStartupMode:
 class Edge:
     source: States
     target: States
-    trigger: Event[Any] | TimeoutHandler[Any]
+    trigger: Event[Any] | None
     guard: str | None
     entry: str  # e.g. "Monitor.start_mission"
     effects: tuple[Callable[[Any], None], ...]
@@ -258,10 +251,9 @@ def collect_edges(
 
     for module in modules:
         state: StateDef = module.state
-        triggers: list[tuple[Event[Any] | TimeoutHandler[Any], tuple[Branch, ...]]] = [
+        triggers: list[tuple[Event[Any], tuple[Branch, ...]]] = [
             (handler.event(events), handler.branches) for handler in state.handlers()
         ]
-        triggers += [(timer, timer.branches) for timer in state.timers()]
 
         for trigger, branches in triggers:
             for branch in branches:
@@ -281,6 +273,22 @@ def collect_edges(
                         ),
                     )
                 )
+
+        if state.default_transition is not None:
+            default_transition = state.default_transition()
+            edges.append(
+                Edge(
+                    source=state.name,
+                    target=default_transition.state_definition.name,
+                    trigger=None,
+                    guard=None,
+                    entry=entry_names.get(id(default_transition), "<unnamed entry>"),
+                    effects=tuple(
+                        effect.target(events)
+                        for effect in default_transition.side_effects
+                    ),
+                )
+            )
 
     return edges
 
@@ -307,10 +315,8 @@ def adjacency(edges: Iterable[Edge]) -> dict[States, set[States]]:
     return graph
 
 
-def _trigger_label(trigger: Event[Any] | TimeoutHandler[Any]) -> str:
-    if isinstance(trigger, TimeoutHandler):
-        return f"after {trigger.timeout_in_seconds}s ({trigger.name})"
-    return trigger.name
+def _trigger_label(trigger: Event[Any] | None) -> str:
+    return trigger.name if trigger is not None else "default"
 
 
 def to_mermaid(edges: Iterable[Edge], initial: States = States.UnknownStatus) -> str:

@@ -3,7 +3,7 @@
 from dataclasses import fields
 
 from isar.models.events import Events
-from isar.state_machine.state import Branch, TimeoutHandler, TransitionDef
+from isar.state_machine.state import Branch, TransitionDef
 from isar.state_machine.state_machine import adjacency, collect_edges
 from isar.state_machine.states import STATE_MODULES
 from isar.state_machine.states_enum import States
@@ -34,16 +34,11 @@ def test_no_state_handles_the_same_event_twice() -> None:
 
 def test_every_handler_has_reachable_branches() -> None:
     for module in STATE_MODULES:
-        handlers = [*module.state.handlers(), *module.state.timers()]
-        for handler in handlers:
+        for handler in module.state.handlers():
             unconditional = [b.transition_when is _ALWAYS for b in handler.branches]
             assert (
                 True not in unconditional[:-1]
             ), f"{module.state.name} has a branch after an unconditional branch"
-            if isinstance(handler, TimeoutHandler):
-                assert (
-                    handler.timeout_in_seconds >= 0
-                ), f"{handler.name} in {module.state.name} has a negative timeout"
 
 
 def test_every_state_can_reach_every_other_state() -> None:

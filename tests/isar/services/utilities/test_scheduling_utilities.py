@@ -82,7 +82,6 @@ def test_state_machine_ready_to_receive_mission(
         api_events.release_from_maintenance_mode: [States.Maintenance],
         api_events.release_intervention_needed: [States.InterventionNeeded],
         api_events.return_home: [
-            States.AwaitNextMission,
             States.Home,
             States.InterventionNeeded,
         ],
