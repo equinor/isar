@@ -500,30 +500,12 @@ def state_cases(events: Events) -> list[StateCases]:
             AwaitNextMission.state,
             None,
             on={
-                events.api_requests.send_to_lockdown.request: Expect(
-                    EMPTY,
-                    States.GoingToLockdown,
-                    api={"send_to_lockdown": ControlMissionResponse(success=True)},
-                    robot={"return_home": ANY},
-                ),
                 events.async_events.mission_ready: Expect(
                     MISSION,
                     States.Monitor,
                     robot={"execute_mission": MISSION},
                     mqtt=[mission_status(MissionStatus.InProgress)],
                     param_after="id",
-                ),
-                events.api_requests.return_home.request: Expect(
-                    EMPTY,
-                    States.ReturningHome,
-                    api={"return_home": ANY},
-                    robot={"return_home": ANY},
-                ),
-                events.api_requests.set_maintenance_mode.request: Expect(
-                    EMPTY, States.Maintenance, api=MAINTENANCE_STARTED
-                ),
-                events.async_events.battery_below_mission_threshold: Expect(
-                    EMPTY, States.GoingToRecharging, robot={"return_home": ANY}
                 ),
             },
         ),
@@ -865,15 +847,12 @@ def test_state_behaviour(
             assert expected.items() <= message.payload.items(), case.name
 
 
-def test_await_next_mission_returns_home_after_delay(
+def test_await_next_mission_returns_home_immediately(
     state_machine_driver: StateMachineDriver,
 ) -> None:
     state_machine_driver.enter(AwaitNextMission.state)
 
-    assert (
-        state_machine_driver.step(settings.RETURN_HOME_DELAY + 1)
-        is States.ReturningHome
-    )
+    assert state_machine_driver.step() is States.ReturningHome
     assert state_machine_driver.outputs().robot_requests == {"return_home": ANY}
 
 

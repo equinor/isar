@@ -58,7 +58,7 @@ class StateDef[StateParam]:
     name: States
     # Defined as functions to prevent circular dependencies between state modules
     handlers: Callable[[], tuple[EventHandler[StateParam, Any], ...]]
-    timers: Callable[[], tuple[TimeoutHandler[StateParam], ...]] = lambda: ()
+    default_transition: Callable[[], TransitionDef[None, Any]] | None = None
 
 
 @dataclass(frozen=True)
@@ -96,13 +96,6 @@ class EventHandler[StateParam, EventType]:
 
 
 @dataclass(frozen=True)
-class TimeoutHandler[StateParam]:
-    name: str
-    timeout_in_seconds: float
-    branches: tuple[Branch[StateParam, None, Any], ...]
-
-
-@dataclass(frozen=True)
 class Transition[TransitionParam]:
     transition_definition: TransitionDef[TransitionParam, Any]
     transition_input: TransitionParam
@@ -124,14 +117,14 @@ class State[StateParam]:
         self._handlers = [
             (handler, handler.event(events)) for handler in spec.handlers()
         ]
-        self._timers = spec.timers()
+        self._default_transition = (
+            spec.default_transition() if spec.default_transition is not None else None
+        )
 
     def handles_event(self, event: Event) -> bool:
         return any(handled_event == event for _, handled_event in self._handlers)
 
     def run(self) -> Transition | None:
-        pending_timers = list(self._timers)
-        entered_time = time.time()
         while True:
             if (
                 self.signal_exit_event is not None
@@ -139,16 +132,6 @@ class State[StateParam]:
             ):
                 self.logger.info("Stopping state machine from %s state", self.name.name)
                 break
-
-            for timer in list(pending_timers):
-                if time.time() - entered_time > timer.timeout_in_seconds:
-                    pending_timers.remove(timer)
-                    self.logger.debug(f"Event timer '{timer.name}' triggered. ")
-                    transition = self._select_branch_and_run_side_effect(
-                        timer.branches, None
-                    )
-                    if transition is not None:
-                        return transition
 
             for handler, event in self._handlers:
                 event_value = event.consume_event()
@@ -161,6 +144,9 @@ class State[StateParam]:
                     )
                     if transition is not None:
                         return transition
+
+            if self._default_transition is not None:
+                return Transition(self._default_transition, None)
 
             time.sleep(settings.FSM_SLEEP_TIME)
         return None

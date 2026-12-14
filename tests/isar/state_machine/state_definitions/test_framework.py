@@ -1,5 +1,3 @@
-"""Behaviour of the framework itself, tested once with minimal ad-hoc states."""
-
 from isar.models.events import EmptyMessage
 from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
@@ -7,7 +5,6 @@ from isar.state_machine.state import (
     EventHandler,
     HandlerEffect,
     StateDef,
-    TimeoutHandler,
     TransitionDef,
     TransitionEffect,
 )
@@ -118,26 +115,6 @@ def test_events_not_handled_by_the_state_are_left_in_their_queue(
     assert battery_low.has_event()
 
 
-def test_timeout_handler_triggers_its_branch_only_after_timeout(
-    state_machine_driver: StateMachineDriver,
-) -> None:
-    to_target: TransitionDef[None, str] = TransitionDef(_target, lambda _: "")
-    state_machine_driver.enter(
-        StateDef[None](
-            name=States.Monitor,
-            handlers=lambda: (),
-            timers=lambda: (
-                TimeoutHandler(
-                    name="timer", timeout_in_seconds=5, branches=(Branch(to_target),)
-                ),
-            ),
-        )
-    )
-
-    assert state_machine_driver.step(elapsed_seconds=5) is States.Monitor
-    assert state_machine_driver.step(elapsed_seconds=6) is States.Paused
-
-
 def test_exit_signal_stops_the_state_without_transitioning(
     state_machine_driver: StateMachineDriver,
 ) -> None:
@@ -161,3 +138,31 @@ def test_clear_event_discards_what_is_waiting_when_the_transition_is_entered(
     entry.run_effects(state_machine_driver.events, None)
 
     assert not status.has_event()
+
+
+def test_default_transition_runs_when_no_event_is_triggered(
+    state_machine_driver: StateMachineDriver,
+) -> None:
+    fallback_target: StateDef[None] = StateDef(name=States.Home, handlers=lambda: ())
+    source: StateDef[None] = StateDef(
+        name=States.AwaitNextMission,
+        handlers=lambda: (
+            EventHandler(
+                event=lambda e: e.async_events.robot_status_update,
+                branches=(Branch(TransitionDef(_target, lambda _: "from-event")),),
+            ),
+        ),
+        default_transition=lambda: TransitionDef(fallback_target),
+    )
+
+    state_machine_driver.enter(source)
+    assert state_machine_driver.step() is States.Home
+
+    state_machine_driver.enter(source)
+    assert (
+        state_machine_driver.send(
+            state_machine_driver.events.async_events.robot_status_update,
+            RobotStatus.Busy,
+        )
+        is States.Paused
+    )
