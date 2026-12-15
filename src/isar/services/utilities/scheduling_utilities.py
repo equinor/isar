@@ -128,6 +128,53 @@ class SchedulingUtilities:
         self.log_mission_overview(mission)
         self.logger.info("OK - Mission schedule successfully initiated")
 
+    def delete_scheduled_mission(
+        self,
+        mission_id: str,
+    ) -> None:
+        """Delete a scheduled mission
+
+        Raises
+        ------
+        HTTPException 408 Request timeout
+            If there is a timeout while communicating with the state machine
+        HTTPException 409 Conflict
+            If the state machine is not ready to receive a mission
+        HTTPException 500 Internal Server Error
+            If there is an unexpected error while sending the mission to the state machine
+        """
+        try:
+            self.logger.info(
+                "Requesting to delete scheduled mission:\n"
+                f"  Mission ID: {mission_id}\n"
+            )
+            response = self._send_command(
+                mission_id,
+                self.api_events.delete_queued_mission,
+            )
+        except EventConflictError:
+            error_message = (
+                "Previous delete queued mission request is still being processed"
+            )
+            self.logger.warning(error_message)
+            raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
+        except EventTimeoutError:
+            error_message = "State machine took too long to respond to delete queued mission request"
+            self.logger.warning(error_message)
+            raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
+
+        if not response.success:
+            error_message = (
+                f"Failed to delete queued mission - {response.failure_reason}"
+            )
+            self.logger.warning(error_message)
+            if response.failure_reason == "Mission not found in queue":
+                raise HTTPException(
+                    status_code=HTTPStatus.NOT_FOUND, detail=error_message
+                )
+            raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
+        self.logger.info("OK - Queued mission successfully deleted")
+
     def return_home(
         self,
     ) -> None:
@@ -135,7 +182,7 @@ class SchedulingUtilities:
 
         Raises
         ------
-        HTTTPException 408 Request timeout
+        HTTPException 408 Request timeout
             If there is a timeout while communicating with the state machine
         HTTPException 409 Conflict
             If the state machine is not ready to receive a return home mission

@@ -20,6 +20,9 @@ class MissionQueueService(Thread):
         self.schedule_mission_event: APIEvent[Mission, ControlMissionResponse] = (
             events.api_requests.schedule_mission
         )
+        self.delete_queued_mission_event: APIEvent[str, ControlMissionResponse] = (
+            events.api_requests.delete_queued_mission
+        )
         self.mission_ready_event: Event[Mission] = events.async_events.mission_ready
         self.signal_exit: ThreadEvent = ThreadEvent()
         self.mqtt_queue: MQTTQueue = events.mqtt_queue
@@ -33,6 +36,35 @@ class MissionQueueService(Thread):
         last_published_at: float = 0.0
 
         while not self.signal_exit.wait(settings.FSM_SLEEP_TIME):
+
+            requested_deletion = (
+                self.delete_queued_mission_event.request.consume_event()
+            )
+            if requested_deletion is not None:
+                if requested_deletion in [mission.id for mission in mission_queue]:
+                    mission_queue = [
+                        mission
+                        for mission in mission_queue
+                        if mission.id != requested_deletion
+                    ]
+                    self.delete_queued_mission_event.trigger_response(
+                        ControlMissionResponse(success=True)
+                    )
+                elif (
+                    (ready_mission := self.mission_ready_event.check()) is not None
+                    and ready_mission.id == requested_deletion
+                    and self.mission_ready_event.consume_event() is not None
+                ):
+                    self.delete_queued_mission_event.trigger_response(
+                        ControlMissionResponse(success=True)
+                    )
+                else:
+                    self.delete_queued_mission_event.trigger_response(
+                        ControlMissionResponse(
+                            success=False,
+                            failure_reason="Mission not found in queue",
+                        )
+                    )
 
             requested_mission = self.schedule_mission_event.request.consume_event()
             if requested_mission is not None:

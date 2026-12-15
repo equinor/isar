@@ -148,6 +148,11 @@ COMMAND_CASES: dict[str, CommandCase] = {
         lambda e: e.schedule_mission,
         ControlMissionResponse(success=True),
     ),
+    "unschedule_mission": (
+        lambda s: s.delete_scheduled_mission(DummyMissionDefinition.default_mission.id),
+        lambda e: e.delete_queued_mission,
+        ControlMissionResponse(success=True),
+    ),
     "pause_mission": (
         lambda s: s.pause_mission(),
         lambda e: e.pause_mission,

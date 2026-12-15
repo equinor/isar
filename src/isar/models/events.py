@@ -130,6 +130,10 @@ class APIRequests:
             "schedule_mission",
             prioritized=True,  # Prioritized since it is accepted in any state
         )
+        self.delete_queued_mission: APIEvent[str, ControlMissionResponse] = APIEvent(
+            "delete_queued_mission",
+            prioritized=True,
+        )
         self.stop_mission: APIEvent[EmptyMessage, ControlMissionResponse] = APIEvent(
             "stop_mission"
         )

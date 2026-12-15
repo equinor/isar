@@ -72,6 +72,12 @@ class SchedulingController:
         self.scheduling_utilities.schedule_mission(mission=mission)
         return self._mission_api_response(mission)
 
+    @tracer.start_as_current_span("delete_scheduled_mission")
+    def delete_scheduled_mission(self, mission_id: str) -> None:
+        self.logger.info("Received request to delete scheduled mission: %s", mission_id)
+
+        self.scheduling_utilities.delete_scheduled_mission(mission_id=mission_id)
+
     @tracer.start_as_current_span("return_home")
     def return_home(self) -> None:
         self.logger.info("Received request to return home")
