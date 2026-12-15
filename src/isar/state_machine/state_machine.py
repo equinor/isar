@@ -147,9 +147,7 @@ class StateMachine:
 
 
 def state_to_status(state_name: States) -> IsarStatus:
-    if state_name == States.AwaitNextMission:
-        return IsarStatus.Available
-    elif state_name == States.ReturnHomePaused:
+    if state_name == States.ReturnHomePaused:
         return IsarStatus.ReturnHomePaused
     elif state_name == States.Paused:
         return IsarStatus.Paused
