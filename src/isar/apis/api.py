@@ -135,6 +135,27 @@ class API:
             },
         )
         router.add_api_route(
+            path="/schedule/unschedule-mission",
+            endpoint=self.scheduling_controller.delete_scheduled_mission,
+            methods=["POST"],
+            dependencies=[authentication_dependency],
+            summary="Unschedule the queued mission with the given mission ID",
+            responses={
+                HTTPStatus.OK.value: {
+                    "description": "Mission successfully unscheduled",
+                },
+                HTTPStatus.UNPROCESSABLE_ENTITY.value: {
+                    "description": "Invalid query parameter - mission_id is missing or invalid",
+                },
+                HTTPStatus.CONFLICT.value: {
+                    "description": "Conflict - Mission not found in queue or previous request still processing",
+                },
+                HTTPStatus.INTERNAL_SERVER_ERROR.value: {
+                    "description": "Internal Server Error",
+                },
+            },
+        )
+        router.add_api_route(
             path="/schedule/return-home",
             endpoint=self.scheduling_controller.return_home,
             methods=["POST"],

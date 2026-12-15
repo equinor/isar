@@ -219,6 +219,79 @@ class TestStartMission:
         start.assert_not_called()
 
 
+class TestUnscheduleMission:
+    schedule_unschedule_mission_path = "/schedule/unschedule-mission"
+    mission_id = dummy_mission.id
+
+    def test_unschedule_mission(
+        self, client: TestClient, scheduling_utilities: SchedulingUtilities
+    ) -> None:
+        with mock.patch.object(
+            SchedulingUtilities,
+            "_send_command",
+            return_value=ControlMissionResponse(success=True),
+        ) as send_command:
+            response = client.post(
+                url=self.schedule_unschedule_mission_path,
+                params={"mission_id": self.mission_id},
+            )
+
+        assert response.status_code == HTTPStatus.OK
+        send_command.assert_called_once_with(
+            self.mission_id, scheduling_utilities.api_events.delete_queued_mission
+        )
+
+    def test_missing_mission_id(self, client: TestClient) -> None:
+        with mock.patch.object(SchedulingUtilities, "_send_command") as send_command:
+            response = client.post(url=self.schedule_unschedule_mission_path)
+
+        assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+        send_command.assert_not_called()
+
+    @mock.patch.object(
+        SchedulingUtilities,
+        "_send_command",
+        mock.Mock(
+            return_value=ControlMissionResponse(
+                success=False, failure_reason="Mission not found in queue"
+            )
+        ),
+    )
+    def test_mission_not_in_queue(self, client: TestClient) -> None:
+        response = client.post(
+            url=self.schedule_unschedule_mission_path,
+            params={"mission_id": self.mission_id},
+        )
+        assert response.status_code == HTTPStatus.NOT_FOUND
+        assert response.json() == {
+            "detail": "Failed to delete queued mission - Mission not found in queue"
+        }
+
+    @mock.patch.object(
+        SchedulingUtilities, "_send_command", mock.Mock(side_effect=EventConflictError)
+    )
+    def test_previous_request_pending(self, client: TestClient) -> None:
+        response = client.post(
+            url=self.schedule_unschedule_mission_path,
+            params={"mission_id": self.mission_id},
+        )
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert response.json() == {
+            "detail": "Previous delete queued mission request is still being processed"
+        }
+
+    @mock.patch.object(SchedulingUtilities, "_send_command", mock_queue_timeout_error)
+    def test_unschedule_mission_timeout(self, client: TestClient) -> None:
+        response = client.post(
+            url=self.schedule_unschedule_mission_path,
+            params={"mission_id": self.mission_id},
+        )
+        assert response.status_code == HTTPStatus.CONFLICT
+        assert response.json() == {
+            "detail": "State machine took too long to respond to delete queued mission request"
+        }
+
+
 class TestPauseMission:
     schedule_pause_mission_path = "/schedule/pause-mission"
 
