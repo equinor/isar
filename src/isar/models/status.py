@@ -2,7 +2,6 @@ from enum import Enum
 
 
 class IsarStatus(Enum):
-    Available = "available"
     ReturnHomePaused = "returnhomepaused"
     Paused = "paused"
     Busy = "busy"
