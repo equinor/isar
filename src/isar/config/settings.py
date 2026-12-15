@@ -33,6 +33,10 @@ class Settings(BaseSettings):
     # Timeout in seconds for checking whether there is a message on a queue
     QUEUE_TIMEOUT: int = Field(default=10)
 
+    # Timeout in seconds for an API request waiting for a previous request of the same
+    # type to finish
+    API_LOCK_TIMEOUT: float = Field(default=30)
+
     # Sleep time for while loops in the finite state machine in seconds
     # The sleep is used to throttle the system on every iteration in the loop
     FSM_SLEEP_TIME: float = Field(default=0.1)
