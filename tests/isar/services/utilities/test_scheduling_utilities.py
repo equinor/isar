@@ -1,13 +1,23 @@
+import time
+from collections.abc import Callable
 from http import HTTPStatus
+from threading import Event as ThreadingEvent
 from threading import Thread
+from typing import Any
 
 import pytest
 from fastapi import HTTPException
 from pytest_mock import MockerFixture
 
-from isar.apis.models.models import ControlMissionResponse
+from isar.apis.models.models import ControlMissionResponse, MissionStartResponse
 from isar.config.settings import settings
-from isar.models.events import APIEvent, Event, EventTimeoutError
+from isar.models.events import (
+    APIEvent,
+    APIRequests,
+    EmptyMessage,
+    Event,
+    EventTimeoutError,
+)
 from isar.services.utilities.scheduling_utilities import SchedulingUtilities
 from isar.state_machine.state import State
 from isar.state_machine.states_enum import States
@@ -111,79 +121,6 @@ def test_state_machine_ready_to_receive_mission(
     assert True
 
 
-def test_mission_already_started_causes_conflict(
-    scheduling_utilities: SchedulingUtilities,
-    mocker: MockerFixture,
-) -> None:
-    mocker.patch.object(settings, "QUEUE_TIMEOUT", 2)
-    start_mission_thread: Thread = Thread(
-        target=scheduling_utilities.start_mission,
-        args=[DummyMissionDefinition.default_mission],
-    )
-    start_mission_thread.start()
-
-    with pytest.raises(HTTPException) as err:
-        scheduling_utilities.start_mission(DummyMissionDefinition.default_mission)
-    start_mission_thread.join()
-    assert err.value.status_code == HTTPStatus.CONFLICT
-
-
-def test_pause_mission_twice_causes_conflict(
-    scheduling_utilities: SchedulingUtilities,
-    mocker: MockerFixture,
-) -> None:
-    mocker.patch.object(settings, "QUEUE_TIMEOUT", 2)
-    pause_mission_thread: Thread = Thread(target=scheduling_utilities.pause_mission)
-    pause_mission_thread.start()
-
-    with pytest.raises(HTTPException) as err:
-        scheduling_utilities.pause_mission()
-    pause_mission_thread.join()
-    assert err.value.status_code == HTTPStatus.CONFLICT
-
-
-def test_resume_mission_twice_causes_conflict(
-    scheduling_utilities: SchedulingUtilities,
-    mocker: MockerFixture,
-) -> None:
-    mocker.patch.object(settings, "QUEUE_TIMEOUT", 2)
-    resume_mission_thread: Thread = Thread(target=scheduling_utilities.resume_mission)
-    resume_mission_thread.start()
-
-    with pytest.raises(HTTPException) as err:
-        scheduling_utilities.resume_mission()
-    resume_mission_thread.join()
-    assert err.value.status_code == HTTPStatus.CONFLICT
-
-
-def test_stop_mission_twice_causes_conflict(
-    scheduling_utilities: SchedulingUtilities,
-    mocker: MockerFixture,
-) -> None:
-    mocker.patch.object(settings, "QUEUE_TIMEOUT", 2)
-    stop_mission_thread: Thread = Thread(target=scheduling_utilities.stop_mission)
-    stop_mission_thread.start()
-
-    with pytest.raises(HTTPException) as err:
-        scheduling_utilities.stop_mission()
-    stop_mission_thread.join()
-    assert err.value.status_code == HTTPStatus.CONFLICT
-
-
-def test_return_home_twice_causes_conflict(
-    scheduling_utilities: SchedulingUtilities,
-    mocker: MockerFixture,
-) -> None:
-    mocker.patch.object(settings, "QUEUE_TIMEOUT", 2)
-    return_home_thread: Thread = Thread(target=scheduling_utilities.return_home)
-    return_home_thread.start()
-
-    with pytest.raises(HTTPException) as err:
-        scheduling_utilities.return_home()
-    return_home_thread.join()
-    assert err.value.status_code == HTTPStatus.CONFLICT
-
-
 def test_api_with_unsuccessful_return_home_stop(
     mocker: MockerFixture, scheduling_utilities: SchedulingUtilities
 ) -> None:
@@ -205,34 +142,144 @@ def test_api_with_unsuccessful_return_home_stop(
     assert exception_details.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE.value
 
 
+CommandCase = tuple[
+    Callable[[SchedulingUtilities], Any],
+    Callable[[APIRequests], APIEvent],
+    Any,
+]
+
+COMMAND_CASES: dict[str, CommandCase] = {
+    "start_mission": (
+        lambda s: s.start_mission(DummyMissionDefinition.default_mission),
+        lambda e: e.start_mission,
+        MissionStartResponse(mission_started=True),
+    ),
+    "pause_mission": (
+        lambda s: s.pause_mission(),
+        lambda e: e.pause_mission,
+        ControlMissionResponse(success=True),
+    ),
+    "resume_mission": (
+        lambda s: s.resume_mission(),
+        lambda e: e.resume_mission,
+        ControlMissionResponse(success=True),
+    ),
+    "stop_mission": (
+        lambda s: s.stop_mission(),
+        lambda e: e.stop_mission,
+        ControlMissionResponse(success=True),
+    ),
+    "return_home": (
+        lambda s: s.return_home(),
+        lambda e: e.return_home,
+        EmptyMessage(),
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "command, get_api_event, success_response",
+    COMMAND_CASES.values(),
+    ids=COMMAND_CASES.keys(),
+)
 def test_concurrent_command_on_same_api_event_raises_conflict_without_clearing_inflight(
+    scheduling_utilities: SchedulingUtilities,
+    mocker: MockerFixture,
+    command: Callable[[SchedulingUtilities], Any],
+    get_api_event: Callable[[APIRequests], APIEvent],
+    success_response: Any,
+) -> None:
+    mocker.patch.object(
+        SchedulingUtilities, "_verify_valid_state", lambda self, event: None
+    )
+    mocker.patch.object(settings, "API_LOCK_TIMEOUT", 0.05)
+
+    api_event = get_api_event(scheduling_utilities.api_events)
+    errors: list[BaseException] = []
+    first_waiting = ThreadingEvent()
+    original_consume = api_event.response.consume_event
+
+    def consume_with_signal(timeout: int | None = None) -> Any:
+        first_waiting.set()
+        return original_consume(timeout=timeout)
+
+    mocker.patch.object(
+        api_event.response, "consume_event", side_effect=consume_with_signal
+    )
+
+    def first_call() -> None:
+        try:
+            command(scheduling_utilities)
+        except BaseException as e:  # noqa: BLE001
+            errors.append(e)
+
+    first_thread = Thread(target=first_call)
+    first_thread.start()
+    try:
+        assert first_waiting.wait(timeout=2.0)
+
+        with pytest.raises(HTTPException) as err:
+            command(scheduling_utilities)
+        assert err.value.status_code == HTTPStatus.CONFLICT
+        assert "still being processed" in err.value.detail
+        assert api_event.request.has_event()
+
+        api_event.trigger_response(success_response)
+    finally:
+        first_thread.join(timeout=2.0)
+
+    assert not first_thread.is_alive()
+    assert errors == []
+    assert not api_event.lock.locked()
+
+
+def test_queued_prioritized_commands_on_same_api_event_all_succeed(
     scheduling_utilities: SchedulingUtilities,
     mocker: MockerFixture,
 ) -> None:
     mocker.patch.object(
         SchedulingUtilities, "_verify_valid_state", lambda self, event: None
     )
-    api_event = scheduling_utilities.api_events.pause_mission
-    expected_response = ControlMissionResponse(success=True)
-    result: list[ControlMissionResponse] = []
+    mocker.patch.object(settings, "QUEUE_TIMEOUT", 1)
+    # Each request holds the lock for most of QUEUE_TIMEOUT, so the last caller
+    # waits longer than QUEUE_TIMEOUT for the lock
+    handling_time = 0.7
+    number_of_callers = 3
 
-    def first_call() -> None:
-        result.append(scheduling_utilities.pause_mission())
+    api_event = scheduling_utilities.api_events.set_maintenance_mode
+    stop_state_machine = ThreadingEvent()
+    handled_requests: list[EmptyMessage] = []
 
-    first_thread = Thread(target=first_call)
-    first_thread.start()
+    def fake_state_machine() -> None:
+        while not stop_state_machine.is_set():
+            request: EmptyMessage | None = api_event.request.consume_event()
+            if request is None:
+                time.sleep(0.01)
+                continue
+            time.sleep(handling_time)
+            handled_requests.append(request)
+            api_event.trigger_response(ControlMissionResponse(success=True))
+
+    errors: list[BaseException] = []
+
+    def caller() -> None:
+        try:
+            scheduling_utilities.set_maintenance_mode()
+        except BaseException as e:  # noqa: BLE001
+            errors.append(e)
+
+    state_machine_thread = Thread(target=fake_state_machine)
+    caller_threads = [Thread(target=caller) for _ in range(number_of_callers)]
+    state_machine_thread.start()
     try:
-        while not api_event.request.has_event():
-            pass
-
-        with pytest.raises(HTTPException) as err:
-            scheduling_utilities.pause_mission()
-        assert err.value.status_code == HTTPStatus.CONFLICT
-        assert api_event.request.has_event()
-
-        api_event.trigger_response(expected_response)
+        for thread in caller_threads:
+            thread.start()
+        for thread in caller_threads:
+            thread.join(timeout=10)
     finally:
-        first_thread.join(timeout=2.0)
+        stop_state_machine.set()
+        state_machine_thread.join(timeout=2)
 
-    assert result == [expected_response]
+    assert errors == []
+    assert len(handled_requests) == number_of_callers
     assert not api_event.lock.locked()

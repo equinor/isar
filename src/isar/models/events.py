@@ -76,11 +76,10 @@ class Event[T](Queue[T]):
         )  # Queue size is not reliable, but should be sufficient for this case
 
     def check(self) -> T | None:
-        if not self._qsize():
-            return None
         with self.mutex:
-            queueList = list(self.queue)
-            return queueList.pop()
+            if not self.queue:
+                return None
+            return self.queue[-1]
 
     def update(self, item: T) -> None:
         with self.mutex:

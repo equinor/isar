@@ -22,6 +22,8 @@ from robot_interface.models.mission.polygon import Polygon
 T1 = TypeVar("T1")
 T2 = TypeVar("T2")
 
+REQUEST_TRIGGER_TIMEOUT = 1
+
 
 class SchedulingUtilities:
     """
@@ -406,7 +408,11 @@ class SchedulingUtilities:
             raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
 
     def _send_command(self, input: T1, api_event: APIEvent[T1, T2]) -> T2:
-        if not api_event.lock.acquire(blocking=False):
+        if not (
+            api_event.lock.acquire(blocking=True, timeout=settings.API_LOCK_TIMEOUT)
+            if api_event.prioritized
+            else api_event.lock.acquire(blocking=False)
+        ):
             raise EventConflictError
 
         try:
@@ -422,7 +428,7 @@ class SchedulingUtilities:
                     "API request already had response before sending request"
                 )
 
-            api_event.trigger_request(input, timeout=1)
+            api_event.trigger_request(input, timeout=REQUEST_TRIGGER_TIMEOUT)
             return api_event.response.consume_event(timeout=settings.QUEUE_TIMEOUT)
         except EventTimeoutError:
             self.logger.error(
