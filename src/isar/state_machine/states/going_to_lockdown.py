@@ -1,6 +1,6 @@
 import isar.state_machine.states.intervention_needed as InterventionNeeded
 import isar.state_machine.states.lockdown as Lockdown
-from isar.apis.models.models import LockdownResponse
+from isar.apis.models.models import ControlMissionResponse
 from isar.models.events import EmptyMessage
 from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
@@ -47,7 +47,7 @@ state: StateDef[None] = StateDef(
 
 _respond: TransitionEffect[None] = TransitionEffect(
     OutputEvent.api_response(lambda a: a.send_to_lockdown),
-    lambda _: LockdownResponse(lockdown_started=True),
+    lambda _: ControlMissionResponse(success=True),
 )
 _request_return_home: TransitionEffect[None] = TransitionEffect(
     OutputEvent.robot_request(lambda a: a.return_home),

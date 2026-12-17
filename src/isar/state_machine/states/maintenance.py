@@ -1,5 +1,5 @@
 import isar.state_machine.states.unknown_status as UnknownStatus
-from isar.apis.models.models import MaintenanceResponse
+from isar.apis.models.models import ControlMissionResponse
 from isar.models.events import EmptyMessage
 from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
@@ -42,7 +42,7 @@ transition_and_respond_to_api: TransitionDef[None, None] = TransitionDef(
     side_effects=(
         TransitionEffect(
             OutputEvent.api_response(lambda a: a.set_maintenance_mode),
-            lambda _: MaintenanceResponse(is_maintenance_mode=True),
+            lambda _: ControlMissionResponse(success=True),
         ),
     ),
 )

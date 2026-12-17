@@ -27,7 +27,7 @@ def test_max_queue_size_includes_mission_ready_event(mocker: MockerFixture) -> N
         schedule_event.trigger_request(_mission("m-1"))
         response = schedule_event.response.consume_event(timeout=5)
         assert response is not None
-        assert response.mission_scheduled is True
+        assert response.success is True
         wait_until(
             lambda: (m := ready_event.check()) is not None and m.id == "m-1",
             timeout=5.0,
@@ -36,13 +36,13 @@ def test_max_queue_size_includes_mission_ready_event(mocker: MockerFixture) -> N
         schedule_event.trigger_request(_mission("m-2"))
         response = schedule_event.response.consume_event(timeout=5)
         assert response is not None
-        assert response.mission_scheduled is True
+        assert response.success is True
 
         schedule_event.trigger_request(_mission("m-3"))
         rejected_response = schedule_event.response.consume_event(timeout=5)
         assert rejected_response is not None
-        assert rejected_response.mission_scheduled is False
-        assert rejected_response.mission_not_scheduled_reason == "Mission queue is full"
+        assert rejected_response.success is False
+        assert rejected_response.failure_reason == "Mission queue is full"
     finally:
         service.stop()
         service.join(timeout=5.0)
@@ -62,13 +62,13 @@ def test_scheduling_past_max_queue_size_is_rejected(mocker: MockerFixture) -> No
             schedule_event.trigger_request(_mission(mission_id))
             response = schedule_event.response.consume_event(timeout=5)
             assert response is not None
-            assert response.mission_scheduled is True
+            assert response.success is True
 
         schedule_event.trigger_request(_mission("m-3"))
         rejected_response = schedule_event.response.consume_event(timeout=5)
         assert rejected_response is not None
-        assert rejected_response.mission_scheduled is False
-        assert rejected_response.mission_not_scheduled_reason == "Mission queue is full"
+        assert rejected_response.success is False
+        assert rejected_response.failure_reason == "Mission queue is full"
     finally:
         service.stop()
         service.join(timeout=5.0)

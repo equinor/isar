@@ -36,7 +36,7 @@ import isar.state_machine.states.stopping_paused_return_home as StoppingPausedRe
 import isar.state_machine.states.stopping_return_home as StoppingReturnHome
 import isar.state_machine.states.stopping_return_home_due_to_maintenance as StoppingReturnHomeDueToMaintenance
 import isar.state_machine.states.unknown_status as UnknownStatus
-from isar.apis.models.models import LockdownResponse, MaintenanceResponse
+from isar.apis.models.models import ControlMissionResponse
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Event, Events, MissionCompleted
 from isar.state_machine.state import StateDef
@@ -55,10 +55,8 @@ ERROR = ErrorMessage(
 )
 EMPTY = EmptyMessage()
 POLYGONS: list[Polygon] = []
-LOCKDOWN_STARTED = {"send_to_lockdown": LockdownResponse(lockdown_started=True)}
-MAINTENANCE_STARTED = {
-    "set_maintenance_mode": MaintenanceResponse(is_maintenance_mode=True)
-}
+LOCKDOWN_STARTED = {"send_to_lockdown": ControlMissionResponse(success=True)}
+MAINTENANCE_STARTED = {"set_maintenance_mode": ControlMissionResponse(success=True)}
 ROBOT_UPDATE_POLYGONS_STARTED = {"update_exclusion_polygons": ANY}
 
 
@@ -368,7 +366,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.GoingToLockdown,
-                    api={"send_to_lockdown": LockdownResponse(lockdown_started=True)},
+                    api={"send_to_lockdown": ControlMissionResponse(success=True)},
                 ),
             },
         ),
@@ -505,7 +503,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.GoingToLockdown,
-                    api={"send_to_lockdown": LockdownResponse(lockdown_started=True)},
+                    api={"send_to_lockdown": ControlMissionResponse(success=True)},
                     robot={"return_home": ANY},
                 ),
                 events.async_events.mission_ready: Expect(
@@ -667,7 +665,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.GoingToLockdown,
-                    api={"send_to_lockdown": LockdownResponse(lockdown_started=True)},
+                    api=LOCKDOWN_STARTED,
                 ),
                 events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.GoingToRecharging

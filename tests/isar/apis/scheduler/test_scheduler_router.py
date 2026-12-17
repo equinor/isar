@@ -10,11 +10,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 
-from isar.apis.models.models import (
-    ControlMissionResponse,
-    LockdownResponse,
-    MaintenanceResponse,
-)
+from isar.apis.models.models import ControlMissionResponse
 from isar.apis.models.start_mission_definition import StopMissionDefinition
 from isar.config.settings import robot_settings
 from isar.models.events import EmptyMessage, EventConflictError, EventTimeoutError
@@ -340,11 +336,11 @@ class TestNonMissionEndpoints:
         [
             ("/schedule/return-home", EmptyMessage()),
             ("/schedule/release-intervention-needed", EmptyMessage()),
-            ("/schedule/lockdown", LockdownResponse(lockdown_started=True)),
+            ("/schedule/lockdown", ControlMissionResponse(success=True)),
             ("/schedule/release-lockdown", EmptyMessage()),
             (
                 "/schedule/maintenance-mode",
-                MaintenanceResponse(is_maintenance_mode=True),
+                ControlMissionResponse(success=True),
             ),
             ("/schedule/release-maintenance-mode", EmptyMessage()),
         ],
@@ -464,8 +460,8 @@ class TestNonMissionEndpoints:
         mocker.patch.object(
             SchedulingUtilities,
             "_send_command",
-            return_value=MaintenanceResponse(
-                is_maintenance_mode=False,
+            return_value=ControlMissionResponse(
+                success=False,
                 failure_reason="Cannot enter maintenance mode",
             ),
         )

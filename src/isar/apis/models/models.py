@@ -9,28 +9,13 @@ class TaskResponse(BaseModel):
     type: TaskTypes
 
 
-class ScheduleMissionResponse(BaseModel):
+class ScheduleMissionApiResponse(BaseModel):
     id: str
     tasks: list[TaskResponse]
 
 
 class ControlMissionResponse(BaseModel):
     success: bool
-    failure_reason: str | None = None
-
-
-class MissionStartResponse(BaseModel):
-    mission_scheduled: bool
-    mission_not_scheduled_reason: str | None = None
-
-
-class LockdownResponse(BaseModel):
-    lockdown_started: bool
-    failure_reason: str | None = None
-
-
-class MaintenanceResponse(BaseModel):
-    is_maintenance_mode: bool
     failure_reason: str | None = None
 
 

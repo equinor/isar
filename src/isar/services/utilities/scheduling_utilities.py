@@ -5,7 +5,7 @@ from typing import TypeVar
 
 from fastapi import HTTPException
 
-from isar.apis.models.models import ControlMissionResponse, MaintenanceResponse
+from isar.apis.models.models import ControlMissionResponse
 from isar.config.settings import settings
 from isar.models.events import (
     APIEvent,
@@ -107,13 +107,13 @@ class SchedulingUtilities:
                 deepcopy(mission),
                 self.api_events.schedule_mission,
             )
-            if not mission_schedule_response.mission_scheduled:
+            if not mission_schedule_response.success:
                 self.logger.warning(
-                    f"Mission failed to schedule - {mission_schedule_response.mission_not_scheduled_reason}"
+                    f"Mission failed to schedule - {mission_schedule_response.failure_reason}"
                 )
                 raise HTTPException(
                     status_code=HTTPStatus.CONFLICT,
-                    detail=mission_schedule_response.mission_not_scheduled_reason,
+                    detail=mission_schedule_response.failure_reason,
                 )
         except EventConflictError:
             error_message = "Previous mission request is still being processed"
@@ -340,7 +340,7 @@ class SchedulingUtilities:
     def set_maintenance_mode(self) -> None:
         """Set maintenance mode"""
         try:
-            response: MaintenanceResponse = self._send_command(
+            response: ControlMissionResponse = self._send_command(
                 EmptyMessage(), self.api_events.set_maintenance_mode
             )
             if response.failure_reason is not None:
