@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 from pytest_mock import MockerFixture
 
-from isar.apis.models.models import ControlMissionResponse, MissionStartResponse
+from isar.apis.models.models import ControlMissionResponse
 from isar.config.settings import settings
 from isar.models.events import (
     APIEvent,
@@ -147,7 +147,7 @@ COMMAND_CASES: dict[str, CommandCase] = {
     "schedule_mission": (
         lambda s: s.schedule_mission(DummyMissionDefinition.default_mission),
         lambda e: e.schedule_mission,
-        MissionStartResponse(mission_scheduled=True),
+        ControlMissionResponse(success=True),
     ),
     "pause_mission": (
         lambda s: s.pause_mission(),

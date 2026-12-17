@@ -6,7 +6,7 @@ from opentelemetry import trace
 
 from isar.apis.models.models import (
     ControlMissionResponse,
-    ScheduleMissionResponse,
+    ScheduleMissionApiResponse,
     TaskResponse,
 )
 from isar.apis.models.start_mission_definition import (
@@ -39,7 +39,7 @@ class SchedulingController:
             title="Mission Definition",
             description="Description of the mission in json format",
         ),
-    ) -> ScheduleMissionResponse:
+    ) -> ScheduleMissionApiResponse:
         self.logger.info("Received request to schedule new mission")
 
         if not mission_definition:
@@ -141,8 +141,8 @@ class SchedulingController:
         self.scheduling_utilities.release_maintenance_mode()
         self.logger.info("Maintenance mode successfully released")
 
-    def _mission_api_response(self, mission: Mission) -> ScheduleMissionResponse:
-        return ScheduleMissionResponse(
+    def _mission_api_response(self, mission: Mission) -> ScheduleMissionApiResponse:
+        return ScheduleMissionApiResponse(
             id=mission.id,
             tasks=[self._task_api_response(task) for task in mission.tasks],
         )

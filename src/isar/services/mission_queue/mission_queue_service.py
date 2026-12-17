@@ -3,7 +3,7 @@ import time
 from threading import Event as ThreadEvent
 from threading import Thread
 
-from isar.apis.models.models import MissionStartResponse
+from isar.apis.models.models import ControlMissionResponse
 from isar.config.settings import settings
 from isar.models.events import APIEvent, Event, Events
 from isar.models.mqtt_queue import MQTTQueue
@@ -17,7 +17,7 @@ class MissionQueueService(Thread):
         events: Events,
     ):
         self.logger = logging.getLogger("queue")
-        self.schedule_mission_event: APIEvent[Mission, MissionStartResponse] = (
+        self.schedule_mission_event: APIEvent[Mission, ControlMissionResponse] = (
             events.api_requests.schedule_mission
         )
         self.mission_ready_event: Event[Mission] = events.async_events.mission_ready
@@ -41,15 +41,15 @@ class MissionQueueService(Thread):
                 )
                 if queued_count >= settings.MISSION_QUEUE_MAX_SIZE:
                     self.schedule_mission_event.trigger_response(
-                        MissionStartResponse(
-                            mission_scheduled=False,
-                            mission_not_scheduled_reason="Mission queue is full",
+                        ControlMissionResponse(
+                            success=False,
+                            failure_reason="Mission queue is full",
                         )
                     )
                 else:
                     mission_queue.append(requested_mission)
                     self.schedule_mission_event.trigger_response(
-                        MissionStartResponse(mission_scheduled=True)
+                        ControlMissionResponse(success=True)
                     )
 
             if not self.mission_ready_event.has_event() and mission_queue:

@@ -1,6 +1,6 @@
 import isar.state_machine.states.intervention_needed as InterventionNeeded
 import isar.state_machine.states.lockdown_with_mission as LockdownWithMission
-from isar.apis.models.models import LockdownResponse
+from isar.apis.models.models import ControlMissionResponse
 from isar.models.events import AbortedMission, EmptyMessage
 from isar.models.mqtt_queue import MissionResultStatus
 from isar.state_machine.output_events import OutputEvent
@@ -75,7 +75,7 @@ state: StateDef[AbortedMission] = StateDef(
 
 _respond: TransitionEffect[AbortedMission] = TransitionEffect(
     OutputEvent.api_response(lambda a: a.send_to_lockdown),
-    lambda _: LockdownResponse(lockdown_started=True),
+    lambda _: ControlMissionResponse(success=True),
 )
 _request_return_home: TransitionEffect[AbortedMission] = TransitionEffect(
     OutputEvent.robot_request(lambda a: a.return_home),

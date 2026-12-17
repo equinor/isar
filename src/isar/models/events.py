@@ -3,12 +3,7 @@ from dataclasses import dataclass
 from queue import Empty, Full, Queue, ShutDown
 from threading import Lock
 
-from isar.apis.models.models import (
-    ControlMissionResponse,
-    LockdownResponse,
-    MaintenanceResponse,
-    MissionStartResponse,
-)
+from isar.apis.models.models import ControlMissionResponse
 from isar.models.mqtt_queue import MissionCompletedStatus, MQTTQueue
 from robot_interface.models.exceptions.event_exceptions import (
     EventConflictError,
@@ -131,7 +126,7 @@ class APIEvent[T1, T2]:
 
 class APIRequests:
     def __init__(self) -> None:
-        self.schedule_mission: APIEvent[Mission, MissionStartResponse] = APIEvent(
+        self.schedule_mission: APIEvent[Mission, ControlMissionResponse] = APIEvent(
             "schedule_mission",
             prioritized=True,  # Prioritized since it is accepted in any state
         )
@@ -148,13 +143,13 @@ class APIRequests:
         self.release_intervention_needed: APIEvent[EmptyMessage, EmptyMessage] = (
             APIEvent("release_intervention_needed")
         )
-        self.send_to_lockdown: APIEvent[EmptyMessage, LockdownResponse] = APIEvent(
-            "send_to_lockdown", prioritized=True
+        self.send_to_lockdown: APIEvent[EmptyMessage, ControlMissionResponse] = (
+            APIEvent("send_to_lockdown", prioritized=True)
         )
         self.release_from_lockdown: APIEvent[EmptyMessage, EmptyMessage] = APIEvent(
             "release_from_lockdown"
         )
-        self.set_maintenance_mode: APIEvent[EmptyMessage, MaintenanceResponse] = (
+        self.set_maintenance_mode: APIEvent[EmptyMessage, ControlMissionResponse] = (
             APIEvent("set_maintenance_mode", prioritized=True)
         )
         self.release_from_maintenance_mode: APIEvent[EmptyMessage, EmptyMessage] = (

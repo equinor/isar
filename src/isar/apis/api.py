@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRouter
 from pydantic import AnyHttpUrl
 
-from isar.apis.models.models import ControlMissionResponse, ScheduleMissionResponse
+from isar.apis.models.models import ControlMissionResponse, ScheduleMissionApiResponse
 from isar.apis.robot_control.robot_controller import RobotController
 from isar.apis.schedule.scheduling_controller import SchedulingController
 from isar.apis.security.authentication import Authenticator
@@ -118,7 +118,7 @@ class API:
             responses={
                 HTTPStatus.OK.value: {
                     "description": "Mission succesfully scheduled",
-                    "model": ScheduleMissionResponse,
+                    "model": ScheduleMissionApiResponse,
                 },
                 HTTPStatus.UNPROCESSABLE_ENTITY.value: {
                     "description": "Invalid body - The JSON is incorrect",
@@ -143,7 +143,7 @@ class API:
             responses={
                 HTTPStatus.OK.value: {
                     "description": "Return home mission succesfully started",
-                    "model": ScheduleMissionResponse,
+                    "model": ScheduleMissionApiResponse,
                 },
                 HTTPStatus.UNPROCESSABLE_ENTITY.value: {
                     "description": "Invalid body - The JSON is incorrect",
