@@ -1,14 +1,12 @@
 stateDiagram
     [*] --> UnknownStatus
-    AwaitNextMission --> Monitor: api-start_mission-request
-    AwaitNextMission --> ReturningHome: api-return_home-request
-    AwaitNextMission --> GoingToLockdown: api-send_to_lockdown-request
-    AwaitNextMission --> GoingToRecharging: battery_below_mission_threshold
-    AwaitNextMission --> Maintenance: api-set_maintenance_mode-request
-    AwaitNextMission --> ReturningHome: after 10s (should_return_home_timer)
+    AwaitNextMission --> Monitor: mission_ready
+    AwaitNextMission --> ReturningHome: default
+    GoingToLockdown --> ReturningHome: api-release_from_lockdown-request
     GoingToLockdown --> InterventionNeeded: robot-return_home-failure
-    GoingToLockdown --> InterventionNeeded: robot-resume_mission-failure
     GoingToLockdown --> Lockdown: robot-return_home-success
+    GoingToLockdown --> InterventionNeeded: robot-resume_mission-failure
+    GoingToLockdownWithMission --> StoppingReturnHome: api-release_from_lockdown-request
     GoingToLockdownWithMission --> InterventionNeeded: robot-return_home-failure
     GoingToLockdownWithMission --> InterventionNeeded: robot-resume_mission-failure
     GoingToLockdownWithMission --> LockdownWithMission: robot-return_home-success
@@ -19,7 +17,7 @@ stateDiagram
     GoingToRechargingWithMission --> RechargingWithMission: robot-return_home-success
     GoingToRechargingWithMission --> GoingToLockdownWithMission: api-send_to_lockdown-request
     GoingToRechargingWithMission --> GoingToRecharging: api-stop_mission-request
-    Home --> Monitor: api-start_mission-request
+    Home --> Monitor: mission_ready
     Home --> ReturningHome: api-return_home-request
     Home --> AwaitNextMission: robot_status_update
     Home --> Offline: robot_status_update
@@ -72,24 +70,23 @@ stateDiagram
     ResumingReturnHome --> ReturningHome: robot-resume_mission-success
     ReturnHomePaused --> ResumingReturnHome: api-resume_mission-request
     ReturnHomePaused --> ReturningHome: battery_below_mission_threshold
-    ReturnHomePaused --> StoppingPausedReturnHome: api-start_mission-request
+    ReturnHomePaused --> StoppingPausedReturnHome: mission_ready
     ReturnHomePaused --> GoingToLockdown: api-send_to_lockdown-request
-    ReturnHomePaused --> StoppingDueToMaintenance: api-set_maintenance_mode-request
+    ReturnHomePaused --> StoppingReturnHomeDueToMaintenance: api-set_maintenance_mode-request
     ReturningHome --> PausingReturnHome: api-pause_mission-request
     ReturningHome --> InterventionNeeded: robot-return_home-failure
     ReturningHome --> ReturningHome: robot-return_home-failure
-    ReturningHome --> StoppingReturnHome: api-start_mission-request
+    ReturningHome --> StoppingReturnHome: mission_ready
     ReturningHome --> Home: robot-return_home-success
     ReturningHome --> GoingToRecharging: battery_below_mission_threshold
     ReturningHome --> GoingToLockdown: api-send_to_lockdown-request
-    ReturningHome --> StoppingDueToMaintenance: api-set_maintenance_mode-request
+    ReturningHome --> StoppingReturnHomeDueToMaintenance: api-set_maintenance_mode-request
     Stopping --> Monitor: robot-stop_mission-failure
     Stopping --> AwaitNextMission: robot-stop_mission-success
     StoppingDueToMaintenance --> InterventionNeeded: robot-stop_mission-failure
     StoppingDueToMaintenance --> Maintenance: robot-stop_mission-success
     StoppingDueToMaintenance --> Maintenance: robot-stop_mission-success
-    StoppingDueToMaintenance --> Maintenance: robot-stop_mission-success
-    StoppingGoToLockdown --> Monitor: robot-stop_mission-failure
+    StoppingGoToLockdown --> InterventionNeeded: robot-stop_mission-failure
     StoppingGoToLockdown --> GoingToLockdownWithMission: robot-stop_mission-success [_was_aborted]
     StoppingGoToLockdown --> GoingToLockdown: robot-stop_mission-success
     StoppingGoToRecharge --> InterventionNeeded: robot-stop_mission-failure
@@ -109,3 +106,5 @@ stateDiagram
     UnknownStatus --> Maintenance: api-set_maintenance_mode-request
     RobotUpdate --> Home: robot-update_exclusion_polygons-success
     RobotUpdate --> InterventionNeeded: robot-update_exclusion_polygons-failure
+    StoppingReturnHomeDueToMaintenance --> InterventionNeeded: robot-stop_mission-failure
+    StoppingReturnHomeDueToMaintenance --> Maintenance: robot-stop_mission-success

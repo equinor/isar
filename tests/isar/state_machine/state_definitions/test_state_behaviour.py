@@ -181,7 +181,9 @@ def state_cases(events: Events) -> list[StateCases]:
                     mqtt=[mission_status(MissionStatus.InProgress)],
                 ),
                 events.action_requests.stop_mission.failure: Expect(
-                    EMPTY, States.ReturningHome
+                    EMPTY,
+                    States.ReturningHome,
+                    mqtt=[mission_status(MissionStatus.Failed)],
                 ),
             },
         ),
@@ -328,6 +330,12 @@ def state_cases(events: Events) -> list[StateCases]:
             GoingToLockdownWithMission.state,
             MISSION,
             on={
+                events.api_requests.release_from_lockdown.request: Expect(
+                    MISSION,
+                    States.StoppingReturnHome,
+                    api={"release_from_lockdown": ANY},
+                    robot={"stop_mission": ANY},
+                ),
                 events.action_requests.return_home.success: Expect(
                     EMPTY,
                     States.LockdownWithMission,
@@ -456,6 +464,9 @@ def state_cases(events: Events) -> list[StateCases]:
             GoingToLockdown.state,
             None,
             on={
+                events.api_requests.release_from_lockdown.request: Expect(
+                    EMPTY, States.ReturningHome, api={"release_from_lockdown": ANY}
+                ),
                 events.action_requests.return_home.success: Expect(
                     EMPTY, States.Lockdown
                 ),
