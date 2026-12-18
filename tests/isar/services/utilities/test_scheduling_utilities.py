@@ -77,7 +77,12 @@ def test_state_machine_ready_to_receive_mission(
         api_events.pause_mission: [States.Monitor, States.ReturningHome],
         api_events.resume_mission: [States.Paused, States.ReturnHomePaused],
         api_events.send_to_lockdown: all_states,
-        api_events.release_from_lockdown: [States.Lockdown, States.LockdownWithMission],
+        api_events.release_from_lockdown: [
+            States.Lockdown,
+            States.LockdownWithMission,
+            States.GoingToLockdown,
+            States.GoingToLockdownWithMission,
+        ],
         api_events.set_maintenance_mode: all_states,
         api_events.release_from_maintenance_mode: [States.Maintenance],
         api_events.release_intervention_needed: [States.InterventionNeeded],
