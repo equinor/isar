@@ -324,4 +324,4 @@ def to_mermaid(edges: Iterable[Edge], initial: States = States.UnknownStatus) ->
         if edge.guard is not None:
             label += f" [{edge.guard}]"
         lines.append(f"    {edge.source.name} --> {edge.target.name}: {label}")
-    return "\n".join(lines)
+    return "\n".join(lines) + "\n"
