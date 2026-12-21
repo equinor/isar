@@ -99,7 +99,7 @@ stateDiagram
     StoppingReturnHome --> ReturningHome: robot-stop_mission-failure
     StoppingReturnHome --> Monitor: robot-stop_mission-success
     UnknownStatus --> Home: robot_status_update
-    UnknownStatus --> AwaitNextMission: robot_status_update
+    UnknownStatus --> ReturningHome: robot_status_update
     UnknownStatus --> Offline: robot_status_update
     UnknownStatus --> Maintenance: robot_status_update
     UnknownStatus --> InterventionNeeded: robot_status_update

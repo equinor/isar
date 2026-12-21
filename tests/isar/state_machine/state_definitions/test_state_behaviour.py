@@ -740,7 +740,11 @@ def state_cases(events: Events) -> list[StateCases]:
                             intervention("Detected unknown mission running on robot")
                         ],
                     ),
-                    "available": Expect(RobotStatus.Available, States.AwaitNextMission),
+                    "available": Expect(
+                        RobotStatus.Available,
+                        States.ReturningHome,
+                        robot={"return_home": ANY},
+                    ),
                     "teleoperation": Expect(
                         RobotStatus.TeleOperation, States.Maintenance
                     ),
