@@ -78,14 +78,17 @@ def test_behaviour_cases_cover_every_branch(
     observed = set()
     for case in all_cases(events):
         state_machine_driver.enter(case.start, case.param)
-        target = state_machine_driver.send(case.event, case.expect.message)
+        target = (
+            state_machine_driver.step()
+            if case.event is None
+            else state_machine_driver.send(case.event, case.expect.message)
+        )
         state_machine_driver.outputs()
-        observed.add((case.start.name, case.event.name, target))
-    # Default transitions are not driven by an event, so they are tested separately
+        trigger_name = case.event.name if case.event is not None else "default"
+        observed.add((case.start.name, trigger_name, target))
     declared = {
-        (e.source, e.trigger.name, e.target)
+        (e.source, e.trigger.name if e.trigger is not None else "default", e.target)
         for e in collect_edges(events)
-        if isinstance(e.trigger, Event)
     } | {
         (h.state, h.event.name, h.state)
         for h in collect_handlers(events)
