@@ -20,3 +20,4 @@ class IsarStatus(Enum):
     PausingReturnHome = "pausingreturnhome"
     Stopping = "stopping"
     StoppingReturnHome = "stoppingreturnhome"
+    RobotUpdating = "robotupdating"

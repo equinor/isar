@@ -231,6 +231,7 @@ def test_no_orphaned_handlers_or_unused_events(events: Events) -> None:
             isinstance(api_event, APIEvent)
             and api_event is not events.api_requests.schedule_mission
             and api_event is not events.api_requests.delete_queued_mission
+            and api_event is not events.api_requests.update_exclusion_polygons
         ):
             expected_events.append(api_event.request)
     for action in vars(events.action_requests).values():

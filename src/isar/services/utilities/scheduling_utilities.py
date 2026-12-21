@@ -438,7 +438,7 @@ class SchedulingUtilities:
             raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
         except EventTimeoutError:
             error_message = (
-                "Cannot update exclusion polygons as the robot is not in a valid state"
+                "ISAR timed out while processing update exclusion polygons request"
             )
             self.logger.warning(error_message)
             raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)

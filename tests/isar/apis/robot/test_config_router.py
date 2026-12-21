@@ -54,7 +54,7 @@ class TestUpdateExclusionPolygons:
         )
         assert response.status_code == HTTPStatus.CONFLICT
         assert response.json() == {
-            "detail": "Cannot update exclusion polygons as the robot is not in a valid state"
+            "detail": "ISAR timed out while processing update exclusion polygons request"
         }
 
     @mock.patch.object(

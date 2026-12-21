@@ -1,3 +1,4 @@
+import isar.state_machine.states.going_home_to_update_robot as GoingHomeToUpdateRobot
 import isar.state_machine.states.going_to_lockdown as GoingToLockdown
 import isar.state_machine.states.going_to_recharging as GoingToRecharging
 import isar.state_machine.states.home as Home
@@ -22,6 +23,15 @@ from isar.state_machine.states_enum import States
 state: StateDef[int] = StateDef(
     name=States.ReturningHome,
     handlers=lambda: (
+        EventHandler(
+            event=lambda e: e.async_events.polygon_update_ready,
+            branches=(
+                Branch(
+                    GoingHomeToUpdateRobot.transition_with_existing_return_home,
+                    forward_event,
+                ),
+            ),
+        ),
         EventHandler(
             event=lambda e: e.api_requests.pause_mission.request,
             branches=(

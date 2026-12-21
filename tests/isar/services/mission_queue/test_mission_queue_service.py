@@ -3,14 +3,28 @@ import json
 from pytest_mock import MockerFixture
 
 from isar.config.settings import settings
-from isar.models.events import Events
+from isar.models.events import EmptyMessage, Events
 from isar.services.mission_queue.mission_queue_service import MissionQueueService
 from robot_interface.models.mission.mission import Mission
+from robot_interface.models.mission.polygon import Polygon, Position2d
 from tests.wait import wait_until
 
 
 def _mission(mission_id: str) -> Mission:
     return Mission(id=mission_id, name=mission_id)
+
+
+def _polygon(zmax: float) -> Polygon:
+    return Polygon(
+        zmin=0.0,
+        zmax=zmax,
+        positions=[
+            Position2d(x=0.0, y=0.0),
+            Position2d(x=1.0, y=0.0),
+            Position2d(x=1.0, y=1.0),
+            Position2d(x=0.0, y=1.0),
+        ],
+    )
 
 
 def test_max_queue_size_includes_mission_ready_event(mocker: MockerFixture) -> None:
@@ -205,6 +219,44 @@ def test_delete_mission_in_mission_ready_event(mocker: MockerFixture) -> None:
         assert delete_response.success is True
         assert ready_event.check() is None
         wait_until(lambda: has_published([]), timeout=5.0)
+    finally:
+        service.stop()
+        service.join(timeout=5.0)
+
+
+def test_polygon_update_responds_and_overwrites_pending_update(
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.005)
+
+    events = Events()
+    service = MissionQueueService(events)
+    polygon_api_event = events.api_requests.update_exclusion_polygons
+    polygon_ready_event = events.async_events.polygon_update_ready
+
+    first_polygons = [_polygon(1.0)]
+    second_polygons = [_polygon(2.0), _polygon(3.0)]
+
+    service.start()
+    try:
+        polygon_api_event.trigger_request(first_polygons)
+        response = polygon_api_event.response.consume_event(timeout=5)
+        assert isinstance(response, EmptyMessage)
+        wait_until(
+            lambda: polygon_ready_event.check() == first_polygons,
+            timeout=5.0,
+        )
+
+        polygon_api_event.trigger_request(second_polygons)
+        second_response = polygon_api_event.response.consume_event(timeout=5)
+        assert isinstance(second_response, EmptyMessage)
+        wait_until(
+            lambda: polygon_ready_event.check() == second_polygons,
+            timeout=5.0,
+        )
+
+        assert polygon_ready_event.consume_event() == second_polygons
+        assert polygon_ready_event.check() is None
     finally:
         service.stop()
         service.join(timeout=5.0)
