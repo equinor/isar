@@ -12,7 +12,7 @@ To convert a .mmd file to a .svg file, first run
 
 and then
 
-    mmdc -i diagram.mmd -o diagram.svg
+    mmdc -i ISAR-state-diagram.mmd -o ISAR-state-diagram.svg
 
 This can then be opened with a browser. Other formats such as PNG are supported,
 but the resolution can be a limitation for large diagrams.
