@@ -94,7 +94,7 @@ class StateCases:
 
     state: StateDef[Any]
     param: Any
-    on: dict[Event[Any], Expect | dict[str, Expect]]
+    on: dict[Event[Any] | None, Expect | dict[str, Expect]]
 
 
 def state_cases(events: Events) -> list[StateCases]:
@@ -525,6 +525,11 @@ def state_cases(events: Events) -> list[StateCases]:
                     mqtt=[mission_status(MissionStatus.InProgress)],
                     param_after="id",
                 ),
+                None: Expect(
+                    EMPTY,
+                    States.ReturningHome,
+                    robot={"return_home": ANY},
+                ),
             },
         ),
         StateCases(
@@ -881,7 +886,7 @@ class Case:
     name: str
     start: StateDef[Any]
     param: Any
-    event: Event[Any]
+    event: Event[Any] | None
     expect: Expect
 
 
@@ -889,9 +894,10 @@ def all_cases(events: Events) -> Iterator[Case]:
     for cases in state_cases(events):
         for event, outcome in cases.on.items():
             labelled = outcome if isinstance(outcome, dict) else {"": outcome}
+            event_name = event.name if event is not None else "default"
             for label, expect in labelled.items():
                 param = cases.param if expect.param is _STATE_PARAM else expect.param
-                name = f"{cases.state.name.value}: {event.name} {label}"
+                name = f"{cases.state.name.value}: {event_name} {label}"
                 yield Case(name, cases.state, param, event, expect)
 
 
@@ -902,7 +908,11 @@ def test_state_behaviour(
         expect = case.expect
         state_machine_driver.enter(case.start, case.param)
 
-        new_state = state_machine_driver.send(case.event, expect.message)
+        new_state = (
+            state_machine_driver.step()
+            if case.event is None
+            else state_machine_driver.send(case.event, expect.message)
+        )
         outputs = state_machine_driver.outputs()
 
         assert new_state is expect.state, case.name
@@ -913,15 +923,6 @@ def test_state_behaviour(
         assert len(outputs.mqtt) == len(expect.mqtt), case.name
         for message, expected in zip(outputs.mqtt, expect.mqtt):
             assert expected.items() <= message.payload.items(), case.name
-
-
-def test_await_next_mission_returns_home_immediately(
-    state_machine_driver: StateMachineDriver,
-) -> None:
-    state_machine_driver.enter(AwaitNextMission.state)
-
-    assert state_machine_driver.step() is States.ReturningHome
-    assert state_machine_driver.outputs().robot_requests == {"return_home": ANY}
 
 
 def test_entering_home_discards_outdated_robot_status(
