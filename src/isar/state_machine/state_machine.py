@@ -188,6 +188,8 @@ def state_to_status(state_name: States) -> IsarStatus:
         return IsarStatus.Stopping
     elif state_name == States.StoppingReturnHome:
         return IsarStatus.StoppingReturnHome
+    elif state_name in [States.GoingHomeToUpdateRobot, States.RobotUpdate]:
+        return IsarStatus.RobotUpdating
     else:
         return IsarStatus.Busy
 

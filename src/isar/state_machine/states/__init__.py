@@ -2,6 +2,7 @@ from types import ModuleType
 
 from isar.state_machine.states import (
     await_next_mission,
+    going_home_to_update_robot,
     going_to_lockdown,
     going_to_lockdown_with_mission,
     going_to_recharging,
@@ -64,6 +65,7 @@ STATE_MODULES: tuple[ModuleType, ...] = (
     stopping_paused_return_home,
     stopping_return_home,
     unknown_status,
+    going_home_to_update_robot,
     robot_update,
     stopping_return_home_due_to_maintenance,
 )

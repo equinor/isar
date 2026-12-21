@@ -5,6 +5,8 @@ from typing import Any
 from isar.models.events import (
     APIEvent,
     APIRequests,
+    AsyncEvents,
+    Event,
     Events,
     RobotActionEvent,
     RobotActionRequests,
@@ -30,6 +32,12 @@ class OutputEvent[T]:
         select: Callable[[RobotActionRequests], RobotActionEvent[T1, Any, Any]],
     ) -> OutputEvent[T1]:
         return OutputEvent(lambda e: select(e.action_requests).trigger_request)
+
+    @staticmethod
+    def async_event[T1](
+        select: Callable[[AsyncEvents], Event[T1]],
+    ) -> OutputEvent[T1]:
+        return OutputEvent(lambda e: select(e.async_events).trigger_event)
 
     @staticmethod
     def mqtt[T1](

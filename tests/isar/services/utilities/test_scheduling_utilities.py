@@ -90,9 +90,7 @@ def test_state_machine_ready_to_receive_mission(
             States.Home,
             States.InterventionNeeded,
         ],
-        api_events.update_exclusion_polygons: [
-            States.Home,
-        ],
+        api_events.update_exclusion_polygons: all_states,
     }
 
     for event, valid_states in event_mappings.items():

@@ -160,7 +160,7 @@ class APIRequests:
             APIEvent("release_from_maintenance_mode")
         )
         self.update_exclusion_polygons: APIEvent[list[Polygon], EmptyMessage] = (
-            APIEvent("update_exclusion_polygons")
+            APIEvent("update_exclusion_polygons", prioritized=True)
         )
 
 
@@ -222,3 +222,4 @@ class AsyncEvents:
             "battery_above_recharge_threshold"
         )
         self.mission_ready: Event[Mission] = Event("mission_ready")
+        self.polygon_update_ready: Event[list[Polygon]] = Event("polygon_update_ready")

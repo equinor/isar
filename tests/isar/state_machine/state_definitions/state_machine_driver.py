@@ -19,6 +19,7 @@ class Outputs:
     api_responses: dict[str, Any]
     robot_requests: dict[str, Any]
     mqtt: list[MqttMessage]
+    async_events: dict[str, Any]
 
 
 class StateTimeoutDriver:
@@ -93,4 +94,9 @@ class StateMachineDriver:
         mqtt: list[MqttMessage] = []
         while (message := self.events.mqtt_queue.get()) is not None:
             mqtt.append(MqttMessage(message.topic, json.loads(message.payload)))
-        return Outputs(api_responses, robot_requests, mqtt)
+        async_events = {
+            name: async_event.consume_event()
+            for name, async_event in vars(self.events.async_events).items()
+            if isinstance(async_event, Event) and async_event.has_event()
+        }
+        return Outputs(api_responses, robot_requests, mqtt, async_events)

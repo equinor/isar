@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import ANY
 
 import isar.state_machine.states.await_next_mission as AwaitNextMission
+import isar.state_machine.states.going_home_to_update_robot as GoingHomeToUpdateRobot
 import isar.state_machine.states.going_to_lockdown as GoingToLockdown
 import isar.state_machine.states.going_to_lockdown_with_mission as GoingToLockdownWithMission
 import isar.state_machine.states.going_to_recharging as GoingToRecharging
@@ -57,7 +58,6 @@ EMPTY = EmptyMessage()
 POLYGONS: list[Polygon] = []
 LOCKDOWN_STARTED = {"send_to_lockdown": ControlMissionResponse(success=True)}
 MAINTENANCE_STARTED = {"set_maintenance_mode": ControlMissionResponse(success=True)}
-ROBOT_UPDATE_POLYGONS_STARTED = {"update_exclusion_polygons": ANY}
 
 
 def mission_status(status: MissionStatus) -> dict[str, Any]:
@@ -80,6 +80,7 @@ class Expect:
     api: dict[str, Any] = field(default_factory=dict)
     robot: dict[str, Any] = field(default_factory=dict)
     mqtt: list[dict[str, Any]] = field(default_factory=list)
+    async_events: dict[str, Any] = field(default_factory=dict)
     param: Any = _STATE_PARAM  # overrides the parameter of the start state
     param_after: Any = field(default_factory=lambda: ANY)
 
@@ -511,6 +512,12 @@ def state_cases(events: Events) -> list[StateCases]:
             AwaitNextMission.state,
             None,
             on={
+                events.async_events.polygon_update_ready: Expect(
+                    POLYGONS,
+                    States.GoingHomeToUpdateRobot,
+                    robot={"return_home": ANY},
+                    param_after=POLYGONS,
+                ),
                 events.async_events.mission_ready: Expect(
                     MISSION,
                     States.Monitor,
@@ -555,10 +562,9 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY, States.Maintenance, api=MAINTENANCE_STARTED
                 ),
-                events.api_requests.update_exclusion_polygons.request: Expect(
+                events.async_events.polygon_update_ready: Expect(
                     POLYGONS,
                     States.RobotUpdate,
-                    api=ROBOT_UPDATE_POLYGONS_STARTED,
                     robot={"update_exclusion_polygons": POLYGONS},
                 ),
             },
@@ -626,6 +632,11 @@ def state_cases(events: Events) -> list[StateCases]:
             ReturningHome.state,
             0,
             on={
+                events.async_events.polygon_update_ready: Expect(
+                    POLYGONS,
+                    States.GoingHomeToUpdateRobot,
+                    param_after=POLYGONS,
+                ),
                 events.action_requests.return_home.failure: {
                     "retries left": Expect(
                         ERROR,
@@ -688,6 +699,12 @@ def state_cases(events: Events) -> list[StateCases]:
             ReturnHomePaused.state,
             None,
             on={
+                events.async_events.polygon_update_ready: Expect(
+                    POLYGONS,
+                    States.GoingHomeToUpdateRobot,
+                    robot={"resume_mission": ANY},
+                    param_after=POLYGONS,
+                ),
                 events.api_requests.resume_mission.request: Expect(
                     EMPTY,
                     States.ResumingReturnHome,
@@ -821,6 +838,41 @@ def state_cases(events: Events) -> list[StateCases]:
                 ),
             },
         ),
+        StateCases(
+            GoingHomeToUpdateRobot.state,
+            POLYGONS,
+            on={
+                events.action_requests.resume_mission.success: Expect(
+                    EMPTY,
+                    States.GoingHomeToUpdateRobot,
+                ),
+                events.action_requests.resume_mission.failure: Expect(
+                    EMPTY,
+                    States.InterventionNeeded,
+                    mqtt=[
+                        intervention(
+                            "Failed to resume return to home when updating robot"
+                        )
+                    ],
+                ),
+                events.action_requests.return_home.success: Expect(
+                    EMPTY,
+                    States.RobotUpdate,
+                    robot={"update_exclusion_polygons": POLYGONS},
+                ),
+                events.action_requests.return_home.failure: Expect(
+                    ERROR,
+                    States.InterventionNeeded,
+                    mqtt=[intervention("Return home to update robot failed")],
+                ),
+                events.api_requests.send_to_lockdown.request: Expect(
+                    EMPTY,
+                    States.GoingToLockdown,
+                    api={"send_to_lockdown": ControlMissionResponse(success=True)},
+                    async_events={"polygon_update_ready": POLYGONS},
+                ),
+            },
+        ),
     ]
 
 
@@ -857,6 +909,7 @@ def test_state_behaviour(
         assert state_machine_driver.state.param == expect.param_after, case.name
         assert outputs.api_responses == expect.api, case.name
         assert outputs.robot_requests == expect.robot, case.name
+        assert outputs.async_events == expect.async_events, case.name
         assert len(outputs.mqtt) == len(expect.mqtt), case.name
         for message, expected in zip(outputs.mqtt, expect.mqtt):
             assert expected.items() <= message.payload.items(), case.name

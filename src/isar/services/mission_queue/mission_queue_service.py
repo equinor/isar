@@ -5,9 +5,10 @@ from threading import Thread
 
 from isar.apis.models.models import ControlMissionResponse
 from isar.config.settings import settings
-from isar.models.events import APIEvent, Event, Events
+from isar.models.events import APIEvent, EmptyMessage, Event, Events
 from isar.models.mqtt_queue import MQTTQueue
 from robot_interface.models.mission.mission import Mission
+from robot_interface.models.mission.polygon import Polygon
 from robot_interface.telemetry.payloads import MissionQueuePayload
 
 
@@ -19,6 +20,12 @@ class MissionQueueService(Thread):
         self.logger = logging.getLogger("queue")
         self.schedule_mission_event: APIEvent[Mission, ControlMissionResponse] = (
             events.api_requests.schedule_mission
+        )
+        self.polygon_update_api_event: APIEvent[list[Polygon], EmptyMessage] = (
+            events.api_requests.update_exclusion_polygons
+        )
+        self.polygon_update_ready_event: Event[list[Polygon]] = (
+            events.async_events.polygon_update_ready
         )
         self.delete_queued_mission_event: APIEvent[str, ControlMissionResponse] = (
             events.api_requests.delete_queued_mission
@@ -36,6 +43,13 @@ class MissionQueueService(Thread):
         last_published_at: float = 0.0
 
         while not self.signal_exit.wait(settings.FSM_SLEEP_TIME):
+
+            requested_polygon_update = (
+                self.polygon_update_api_event.request.consume_event()
+            )
+            if requested_polygon_update is not None:
+                self.polygon_update_ready_event.update(requested_polygon_update)
+                self.polygon_update_api_event.trigger_response(EmptyMessage())
 
             requested_deletion = (
                 self.delete_queued_mission_event.request.consume_event()

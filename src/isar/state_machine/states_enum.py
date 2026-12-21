@@ -33,6 +33,7 @@ class States(str, Enum):
     StoppingPausedMission = "stopping_paused_mission"
     StoppingPausedReturnHome = "stopping_paused_return_home"
     RobotUpdate = "robot_update"
+    GoingHomeToUpdateRobot = "going_home_to_update_robot"
 
     def __repr__(self) -> str:
         return self.value
@@ -70,4 +71,5 @@ STATE_TO_CODE: dict[States, int] = {
     States.LockdownWithMission: 29,
     States.RobotUpdate: 30,
     States.StoppingReturnHomeDueToMaintenance: 31,
+    States.GoingHomeToUpdateRobot: 32,
 }
