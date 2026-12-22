@@ -18,19 +18,21 @@ from isar.models.events import (
     RobotActionRequests,
 )
 from isar.models.mqtt_queue import MQTTQueue
+from isar.robot.robot_actions import (
+    robot_pause_mission,
+    robot_resume_mission,
+    robot_return_home,
+    robot_start_mission,
+    robot_stop_mission,
+    robot_update_exclusion_polygons,
+)
 from isar.robot.robot_battery import RobotBatteryThread
 from isar.robot.robot_monitor_mission import (
     MissionMonitorResult,
     robot_monitor_mission,
     robot_monitor_return_home_mission,
 )
-from isar.robot.robot_pause_mission import robot_pause_mission
-from isar.robot.robot_resume_mission import robot_resume_mission
-from isar.robot.robot_return_home import robot_return_home
-from isar.robot.robot_start_mission import robot_start_mission
 from isar.robot.robot_status import RobotStatusThread
-from isar.robot.robot_stop_mission import robot_stop_mission
-from isar.robot.robot_update_exclusion_polygons import robot_update_exclusion_polygons
 from isar.storage.recording_publisher import BlobRecordingPublisher
 from robot_interface.mission_recording import MissionRecorder
 from robot_interface.models.exceptions.robot_exceptions import ErrorMessage, ErrorReason

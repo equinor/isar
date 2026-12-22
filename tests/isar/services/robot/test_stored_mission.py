@@ -8,8 +8,8 @@ import isar.state_machine.states.monitor as Monitor
 import isar.state_machine.states.stopping as Stopping
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Events, MissionCompleted
+from isar.robot.robot_actions import robot_start_mission
 from isar.robot.robot_service import RobotService
-from isar.robot.robot_start_mission import robot_start_mission
 from isar.state_machine.states_enum import States
 from robot_interface.models.exceptions.robot_exceptions import (
     ErrorMessage,

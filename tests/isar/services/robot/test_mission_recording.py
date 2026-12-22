@@ -9,8 +9,7 @@ from unittest.mock import Mock, call
 import pytest
 from pytest_mock import MockerFixture
 
-from isar.robot.robot_pause_mission import robot_pause_mission
-from isar.robot.robot_resume_mission import robot_resume_mission
+from isar.robot.robot_actions import robot_pause_mission, robot_resume_mission
 from isar.robot.robot_service import RobotService
 from isar.storage.recording_publisher import BlobRecordingPublisher
 from robot_interface.models.exceptions.robot_exceptions import ErrorMessage, ErrorReason

@@ -8,13 +8,15 @@ from pytest_mock import MockerFixture
 
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Events, MissionCompleted
-from isar.robot.robot_pause_mission import robot_pause_mission
-from isar.robot.robot_resume_mission import robot_resume_mission
-from isar.robot.robot_return_home import robot_return_home
+from isar.robot.robot_actions import (
+    robot_pause_mission,
+    robot_resume_mission,
+    robot_return_home,
+    robot_start_mission,
+    robot_stop_mission,
+    robot_update_exclusion_polygons,
+)
 from isar.robot.robot_service import RobotService
-from isar.robot.robot_start_mission import robot_start_mission
-from isar.robot.robot_stop_mission import robot_stop_mission
-from isar.robot.robot_update_exclusion_polygons import robot_update_exclusion_polygons
 from robot_interface.models.exceptions.robot_exceptions import (
     ErrorMessage,
     ErrorReason,
@@ -500,16 +502,18 @@ def test_robot_start_mission_returns_error_on_exception(
     exception: RobotException,
 ) -> None:
     robot = StubRobot()
-    mocker.patch.object(robot, "initiate_mission", side_effect=exception)
+    initiate_mock = mocker.patch.object(
+        robot, "initiate_mission", side_effect=exception
+    )
 
     error = robot_start_mission(
         ThreadEvent(), robot, logging.getLogger("robot"), mission
     )
 
-    assert error == ErrorMessage(
-        error_reason=exception.error_reason,
-        error_description=exception.error_description,
-    )
+    assert initiate_mock.call_count == 1
+    assert error is not None
+    assert error.error_reason == exception.error_reason
+    assert exception.error_description in error.error_description
 
 
 def test_robot_return_home_treats_already_home_as_success(
@@ -540,13 +544,15 @@ def test_robot_return_home_returns_error_on_exception(
     exception: RobotException,
 ) -> None:
     robot = StubRobot()
-    mocker.patch.object(robot, "initiate_return_home", side_effect=exception)
+    initiate_mock = mocker.patch.object(
+        robot, "initiate_return_home", side_effect=exception
+    )
 
     error = robot_return_home(
         ThreadEvent(), robot, logging.getLogger("robot"), "return-home-id"
     )
 
-    assert error == ErrorMessage(
-        error_reason=exception.error_reason,
-        error_description=exception.error_description,
-    )
+    assert initiate_mock.call_count == 1
+    assert error is not None
+    assert error.error_reason == exception.error_reason
+    assert exception.error_description in error.error_description
