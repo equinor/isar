@@ -46,6 +46,31 @@ type RobotAction[*Ts] = Callable[
 EVENT_LOOP_SLEEP_TIME = 0.01
 
 
+def _build_stop_mission_response(
+    aborted_mission: AbortedMission | None,
+) -> AbortedMission | MissionCompleted:
+    if aborted_mission is None:  # Return home missions
+        return MissionCompleted(MissionStatus.Cancelled)
+
+    if not aborted_mission.tasks:
+        return aborted_mission
+
+    if unfinished_tasks := aborted_mission._get_unfinished_tasks():
+        return AbortedMission(
+            id=aborted_mission.id,
+            name=aborted_mission.name,
+            tasks=unfinished_tasks,
+        )
+
+    if aborted_mission.is_successful():
+        completed_status: MissionCompletedStatus = MissionStatus.Successful
+    elif aborted_mission.is_failed():
+        completed_status = MissionStatus.Failed
+    else:
+        completed_status = MissionStatus.Cancelled
+    return MissionCompleted(completed_status)
+
+
 class RobotService:
     def __init__(
         self,
@@ -144,33 +169,9 @@ class RobotService:
             except asyncio.CancelledError:
                 aborted_mission = monitoring_mission
 
-        if aborted_mission is None:  # Return home missions
-            self.action_requests.stop_mission.trigger_success_response(
-                MissionCompleted(MissionStatus.Cancelled)
-            )
-            return True
-
-        response: AbortedMission | MissionCompleted
-        if not aborted_mission.tasks:
-            response = aborted_mission
-        elif unfinished_tasks := aborted_mission._get_unfinished_tasks():
-            response = AbortedMission(
-                id=aborted_mission.id,
-                name=aborted_mission.name,
-                tasks=unfinished_tasks,
-            )
-        else:
-            completed_status: MissionCompletedStatus = (
-                MissionStatus.Successful
-                if aborted_mission.is_successful()
-                else (
-                    MissionStatus.Failed
-                    if aborted_mission.is_failed()
-                    else MissionStatus.Cancelled
-                )
-            )
-            response = MissionCompleted(completed_status)
-        self.action_requests.stop_mission.trigger_success_response(response)
+        self.action_requests.stop_mission.trigger_success_response(
+            _build_stop_mission_response(aborted_mission)
+        )
         return True
 
     async def _run_mission_monitor(
