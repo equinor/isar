@@ -259,7 +259,7 @@ async def _monitor_mission(
         )
         return MissionMonitorResult(error_message=error_message, is_aborted=True)
     finally:
-        logger.info("Stopped monitoring misson")
+        logger.info("Stopped monitoring mission")
 
 
 async def robot_monitor_return_home_mission(
