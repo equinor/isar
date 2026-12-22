@@ -2,10 +2,10 @@ import logging
 from collections.abc import Callable
 from threading import Event as ThreadEvent
 from threading import Thread
+from typing import ParamSpec
 
 from isar.config.settings import settings
 from isar.models.events import Event, EventConflictError, Events, EventTimeoutError
-from isar.robot.function_thread import FunctionThread
 from isar.storage.uploader import Uploader
 from robot_interface.models.exceptions.robot_exceptions import (
     RobotException,
@@ -15,6 +15,20 @@ from robot_interface.models.inspection.inspection import Inspection
 from robot_interface.models.mission.mission import Mission
 from robot_interface.models.mission.task import InspectionTask
 from robot_interface.robot_interface import RobotInterface
+
+P = ParamSpec("P")
+
+
+class FunctionThread(Thread):
+    def __init__(
+        self, handler_function: Callable[P, None], *args: P.args, **kwargs: P.kwargs
+    ):
+        self.handler_function = lambda: handler_function(*args, **kwargs)
+        Thread.__init__(self, name=f"Function thread - {handler_function.__name__}")
+        self.start()
+
+    def run(self) -> None:
+        self.handler_function()
 
 
 def fetch_and_upload_inspection(
@@ -38,7 +52,7 @@ def fetch_and_upload_inspection(
         logger.error(f"Failed to retrieve inspections because: {e.error_description}")
         return
 
-    if not inspections or len(inspections) == 0:
+    if not inspections:
         logger.error(f"No inspection result data retrieved for task {str(task.id)[:8]}")
         return
 
@@ -78,7 +92,6 @@ class RobotInspectionService:
             if thread.is_alive():
                 thread.join()
         self.upload_inspection_threads = []
-        self.action_thread = None
 
     def _prune_upload_thread_list(self) -> None:
         if len(self.upload_inspection_threads) > 0:
@@ -152,4 +165,4 @@ class RobotInspectionService:
                     self._restart_inspection_thread_if_stopped()
         except (EventTimeoutError, EventConflictError) as e:
             self.logger.error(f"An error occurred with the event queue: {e!s}")
-        self.logger.info("Exiting robot service main thread")
+        self.logger.info("Exiting robot inspection service")
