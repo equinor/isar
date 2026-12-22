@@ -19,7 +19,6 @@ class RobotBatteryThread(Thread):
         self.logger = logging.getLogger("robot_service")
         self.robot: RobotInterface = robot
         self.signal_exit: ThreadEvent = signal_exit
-        self.force_battery_poll_next_iteration: bool = True
         self.battery_below_mission_threshold_event: Event[EmptyMessage] = (
             battery_below_mission_threshold_event
         )
