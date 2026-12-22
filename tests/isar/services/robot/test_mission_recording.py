@@ -9,6 +9,8 @@ from unittest.mock import Mock, call
 import pytest
 from pytest_mock import MockerFixture
 
+from isar.robot.robot_pause_mission import robot_pause_mission
+from isar.robot.robot_resume_mission import robot_resume_mission
 from isar.robot.robot_service import RobotService
 from isar.storage.recording_publisher import BlobRecordingPublisher
 from robot_interface.models.exceptions.robot_exceptions import ErrorMessage, ErrorReason
@@ -49,9 +51,22 @@ def test_recording_starts_only_after_robot_confirmation(
             else ErrorMessage(ErrorReason.RobotUnknownErrorException, "failed")
         ),
     )
+    mocker.patch(
+        "isar.robot.robot_service.robot_monitor_mission",
+        return_value=(None, False),
+    )
     mission = recording_mission()
+    action = service.action_requests.execute_mission
 
-    service._start_mission_handler(mission)
+    async def run_once() -> None:
+        action.trigger_request(mission)
+        loop_task = asyncio.create_task(service._run_main_event_loop())
+        while not (action.success.has_event() or action.failure.has_event()):
+            await asyncio.sleep(0.01)
+        service.signal_exit.set()
+        await loop_task
+
+    asyncio.run(run_once())
 
     assert recorder.start.call_args_list == (
         [call(mission.id, mission.name)] if confirmed else []
@@ -67,11 +82,24 @@ def test_mission_starts_when_recording_is_unavailable(
     recorder.start.side_effect = RuntimeError("disk unavailable")
     service.mission_recorder = recorder if recorder_available else None
     mocker.patch("isar.robot.robot_service.robot_start_mission", return_value=None)
+    mocker.patch(
+        "isar.robot.robot_service.robot_monitor_mission",
+        return_value=(None, False),
+    )
     mission = recording_mission()
+    action = service.action_requests.execute_mission
 
-    success = service._start_mission_handler(mission)
+    async def run_once() -> None:
+        action.trigger_request(mission)
+        loop_task = asyncio.create_task(service._run_main_event_loop())
+        while not (action.success.has_event() or action.failure.has_event()):
+            await asyncio.sleep(0.01)
+        service.signal_exit.set()
+        await loop_task
 
-    assert success
+    asyncio.run(run_once())
+
+    assert action.success.has_event()
 
 
 def test_pause_resume_keeps_one_logical_recording(
@@ -79,12 +107,16 @@ def test_pause_resume_keeps_one_logical_recording(
 ) -> None:
     service = mocked_robot_service
     recorder = service.mission_recorder = Mock()
-    mocker.patch("isar.robot.robot_service.robot_pause_mission", return_value=None)
-    mocker.patch("isar.robot.robot_service.robot_resume_mission", return_value=None)
+    mocker.patch.object(service.robot, "pause", return_value=None)
+    mocker.patch.object(service.robot, "resume", return_value=None)
     service._start_recording("mission", "Recording")
 
-    service._pause_mission_handler()
-    service._resume_mission_handler()
+    service._handle_robot_action(
+        robot_pause_mission, service.action_requests.pause_mission
+    )
+    service._handle_robot_action(
+        robot_resume_mission, service.action_requests.resume_mission
+    )
 
     recorder.start.assert_called_once_with("mission", "Recording")
     recorder.stop.assert_not_called()

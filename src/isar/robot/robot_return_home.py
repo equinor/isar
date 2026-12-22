@@ -23,14 +23,11 @@ def robot_return_home(
         )
     try:
         robot.initiate_return_home(mission_id)
-    except RobotAlreadyHomeException as e:
+    except RobotAlreadyHomeException:
         logger.info(
             "Robot disregarded return to home mission as its already at home. Return home mission will be assumed successful without running."
         )
-        return ErrorMessage(
-            error_reason=e.error_reason,
-            error_description=e.error_description,
-        )
+        return None
     except RobotInfeasibleMissionException as e:
         logger.error(
             f"Return home is infeasible and cannot be scheduled because: {e.error_description}"
