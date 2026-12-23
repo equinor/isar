@@ -89,8 +89,6 @@ class SchedulingUtilities:
 
         Raises
         ------
-        HTTTPException 408 Request timeout
-            If there is a timeout while communicating with the state machine
         HTTPException 409 Conflict
             If the state machine is not ready to receive a mission
         HTTPException 500 Internal Server Error
@@ -136,8 +134,6 @@ class SchedulingUtilities:
 
         Raises
         ------
-        HTTPException 408 Request timeout
-            If there is a timeout while communicating with the state machine
         HTTPException 409 Conflict
             If the state machine is not ready to receive a mission
         HTTPException 500 Internal Server Error
@@ -182,8 +178,6 @@ class SchedulingUtilities:
 
         Raises
         ------
-        HTTPException 408 Request timeout
-            If there is a timeout while communicating with the state machine
         HTTPException 409 Conflict
             If the state machine is not ready to receive a return home mission
         HTTPException 500 Internal Server Error
@@ -209,23 +203,15 @@ class SchedulingUtilities:
 
         Raises
         ------
-        HTTTPException 408 Request timeout
-            If there is a timeout while communicating with the state machine
         HTTPException 409 Conflict
             If the state machine is not in a state which can pause a mission
+        HTTPException 500 Internal Server Error
+            If there is an unexpected error while sending the pause command
         """
         try:
-            response = self._send_command(EmptyMessage(), self.api_events.pause_mission)
-            if not response.success:
-                self.logger.warning(
-                    f"Mission failed to pause - {response.failure_reason}"
-                )
-                raise HTTPException(
-                    status_code=HTTPStatus.CONFLICT,
-                    detail=response.failure_reason,
-                )
+            self._send_command(EmptyMessage(), self.api_events.pause_mission)
             self.logger.info("OK - Pause mission successfully initiated")
-            return response
+            return ControlMissionResponse(success=True)
         except EventConflictError:
             error_message = "Previous pause mission request is still being processed"
             self.logger.warning(error_message)
@@ -242,19 +228,15 @@ class SchedulingUtilities:
 
         Raises
         ------
-        HTTTPException 408 Request timeout
-            If there is a timeout while communicating with the state machine
         HTTPException 409 Conflict
             If the state machine is not in a state which can resume a mission
         HTTPException 500 Internal Server Error
             If there is an unexpected error while resuming the mission
         """
         try:
-            response = self._send_command(
-                EmptyMessage(), self.api_events.resume_mission
-            )
+            self._send_command(EmptyMessage(), self.api_events.resume_mission)
             self.logger.info("OK - Resume mission successfully initiated")
-            return response
+            return ControlMissionResponse(success=True)
         except EventConflictError:
             error_message = "Previous resume mission request is still being processed"
             self.logger.warning(error_message)
@@ -271,28 +253,13 @@ class SchedulingUtilities:
 
         Raises
         ------
-        HTTPException 503 Service Unavailable
-            The request was understood, but attempting to stop the mission failed
-        HTTPException 408 Request timeout
-            If there is a timeout while communicating with the state machine
         HTTPException 409 Conflict
             If the state machine is not in a state which can stop a mission
         HTTPException 500 Internal Server Error
             If there is an unexpected error while stopping the mission
         """
         try:
-            stop_mission_response: ControlMissionResponse = self._send_command(
-                EmptyMessage(), self.api_events.stop_mission
-            )
-
-            if not stop_mission_response.success:
-                error_message = (
-                    f"Failed to stop mission: {stop_mission_response.failure_reason}"
-                )
-                self.logger.error(error_message)
-                raise HTTPException(
-                    status_code=HTTPStatus.SERVICE_UNAVAILABLE, detail=error_message
-                )
+            self._send_command(EmptyMessage(), self.api_events.stop_mission)
         except EventConflictError:
             error_message = "Previous stop mission request is still being processed"
             self.logger.warning(error_message)
@@ -306,7 +273,7 @@ class SchedulingUtilities:
         except HTTPException:
             raise
         self.logger.info("OK - Stop mission successfully initiated")
-        return stop_mission_response
+        return ControlMissionResponse(success=True)
 
     def release_intervention_needed(self) -> None:
         """Release intervention needed state
@@ -315,8 +282,6 @@ class SchedulingUtilities:
         ------
         HTTPException 409 Conflict
             If the state machine is not in intervention needed state
-        HTTPException 408 Request timeout
-            If there is a timeout while communicating with the state machine
         HTTPException 500 Internal Server Error
             If the intervention needed state could not be released
         """
@@ -385,17 +350,17 @@ class SchedulingUtilities:
             raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
 
     def set_maintenance_mode(self) -> None:
-        """Set maintenance mode"""
+        """Set maintenance mode
+
+        Raises
+        ------
+        HTTPException 409 Conflict
+            If the state machine is not in maintenance mode
+        HTTPException 500 Internal Server Error
+            If the robot could not be released from maintenance mode
+        """
         try:
-            response: ControlMissionResponse = self._send_command(
-                EmptyMessage(), self.api_events.set_maintenance_mode
-            )
-            if response.failure_reason is not None:
-                self.logger.warning(response.failure_reason)
-                raise HTTPException(
-                    status_code=HTTPStatus.CONFLICT,
-                    detail="Conflict attempting to set maintenance mode",
-                )
+            self._send_command(EmptyMessage(), self.api_events.set_maintenance_mode)
             self.logger.info("OK - Robot sent into maintenance mode")
         except EventConflictError:
             error_message = "Previous maintenance request is still being processed"
@@ -409,7 +374,15 @@ class SchedulingUtilities:
             raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
 
     def release_maintenance_mode(self) -> None:
-        """Release robot from maintenance mode"""
+        """Release robot from maintenance mode
+
+        Raises
+        ------
+        HTTPException 409 Conflict
+            If the state machine is not in maintenance mode
+        HTTPException 500 Internal Server Error
+            If the robot could not be released from maintenance mode
+        """
         try:
             self._send_command(
                 EmptyMessage(), self.api_events.release_from_maintenance_mode
@@ -427,6 +400,15 @@ class SchedulingUtilities:
             raise HTTPException(status_code=HTTPStatus.CONFLICT, detail=error_message)
 
     def update_exclusion_polygons(self, polygons: list[Polygon]) -> None:
+        """Update exclusion polygons
+
+        Raises
+        ------
+        HTTPException 409 Conflict
+            If the state machine is not in a valid state to handle the request
+        HTTPException 500 Internal Server Error
+            If the robot could not be updated with the new exclusion polygons
+        """
         try:
             self._send_command(polygons, self.api_events.update_exclusion_polygons)
             self.logger.info("OK - Exclusion polygons updated")

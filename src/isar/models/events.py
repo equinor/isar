@@ -21,6 +21,9 @@ class EmptyMessage:
     def __str__(self) -> str:
         return "Empty message"
 
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, EmptyMessage)
+
 
 @dataclass
 class MissionCompleted:
@@ -134,27 +137,27 @@ class APIRequests:
             "delete_queued_mission",
             prioritized=True,
         )
-        self.stop_mission: APIEvent[EmptyMessage, ControlMissionResponse] = APIEvent(
+        self.stop_mission: APIEvent[EmptyMessage, EmptyMessage] = APIEvent(
             "stop_mission"
         )
-        self.pause_mission: APIEvent[EmptyMessage, ControlMissionResponse] = APIEvent(
+        self.pause_mission: APIEvent[EmptyMessage, EmptyMessage] = APIEvent(
             "pause_mission"
         )
-        self.resume_mission: APIEvent[EmptyMessage, ControlMissionResponse] = APIEvent(
+        self.resume_mission: APIEvent[EmptyMessage, EmptyMessage] = APIEvent(
             "resume_mission"
         )
         self.return_home: APIEvent[EmptyMessage, EmptyMessage] = APIEvent("return_home")
         self.release_intervention_needed: APIEvent[EmptyMessage, EmptyMessage] = (
             APIEvent("release_intervention_needed")
         )
-        self.send_to_lockdown: APIEvent[EmptyMessage, ControlMissionResponse] = (
-            APIEvent("send_to_lockdown", prioritized=True)
+        self.send_to_lockdown: APIEvent[EmptyMessage, EmptyMessage] = APIEvent(
+            "send_to_lockdown", prioritized=True
         )
         self.release_from_lockdown: APIEvent[EmptyMessage, EmptyMessage] = APIEvent(
             "release_from_lockdown"
         )
-        self.set_maintenance_mode: APIEvent[EmptyMessage, ControlMissionResponse] = (
-            APIEvent("set_maintenance_mode", prioritized=True)
+        self.set_maintenance_mode: APIEvent[EmptyMessage, EmptyMessage] = APIEvent(
+            "set_maintenance_mode", prioritized=True
         )
         self.release_from_maintenance_mode: APIEvent[EmptyMessage, EmptyMessage] = (
             APIEvent("release_from_maintenance_mode")

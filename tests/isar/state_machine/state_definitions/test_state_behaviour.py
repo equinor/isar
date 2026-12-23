@@ -37,7 +37,6 @@ import isar.state_machine.states.stopping_paused_return_home as StoppingPausedRe
 import isar.state_machine.states.stopping_return_home as StoppingReturnHome
 import isar.state_machine.states.stopping_return_home_due_to_maintenance as StoppingReturnHomeDueToMaintenance
 import isar.state_machine.states.unknown_status as UnknownStatus
-from isar.apis.models.models import ControlMissionResponse
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Event, Events, MissionCompleted
 from isar.state_machine.state import StateDef
@@ -56,8 +55,8 @@ ERROR = ErrorMessage(
 )
 EMPTY = EmptyMessage()
 POLYGONS: list[Polygon] = []
-LOCKDOWN_STARTED = {"send_to_lockdown": ControlMissionResponse(success=True)}
-MAINTENANCE_STARTED = {"set_maintenance_mode": ControlMissionResponse(success=True)}
+LOCKDOWN_STARTED = {"send_to_lockdown": EMPTY}
+MAINTENANCE_STARTED = {"set_maintenance_mode": EMPTY}
 
 
 def mission_status(status: MissionStatus) -> dict[str, Any]:
@@ -116,29 +115,29 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.stop_mission.request: Expect(
                     EMPTY,
                     States.Stopping,
-                    api={"stop_mission": ANY},
-                    robot={"stop_mission": ANY},
+                    api={"stop_mission": EMPTY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.api_requests.pause_mission.request: Expect(
                     EMPTY,
                     States.Pausing,
-                    api={"pause_mission": ANY},
-                    robot={"pause_mission": ANY},
+                    api={"pause_mission": EMPTY},
+                    robot={"pause_mission": EMPTY},
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.StoppingGoToLockdown,
                     api=LOCKDOWN_STARTED,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.async_events.battery_below_mission_threshold: Expect(
-                    EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": ANY}
+                    EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": EMPTY}
                 ),
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
                     States.StoppingDueToMaintenance,
                     api=MAINTENANCE_STARTED,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                     param_after="id",
                 ),
             },
@@ -213,13 +212,13 @@ def state_cases(events: Events) -> list[StateCases]:
                     "mission completed": Expect(
                         MissionCompleted(MissionStatus.Successful),
                         States.GoingToRecharging,
-                        robot={"return_home": ANY},
+                        robot={"return_home": EMPTY},
                         mqtt=[mission_status(MissionStatus.Successful)],
                     ),
                     "mission aborted": Expect(
                         MISSION,
                         States.GoingToRechargingWithMission,
-                        robot={"return_home": ANY},
+                        robot={"return_home": EMPTY},
                         param_after=MISSION,
                     ),
                 },
@@ -241,12 +240,12 @@ def state_cases(events: Events) -> list[StateCases]:
                     "mission aborted": Expect(
                         MISSION,
                         States.GoingToLockdownWithMission,
-                        robot={"return_home": ANY},
+                        robot={"return_home": EMPTY},
                     ),
                     "mission completed": Expect(
                         MissionCompleted(MissionStatus.Successful),
                         States.GoingToLockdown,
-                        robot={"return_home": ANY},
+                        robot={"return_home": EMPTY},
                         mqtt=[mission_status(MissionStatus.Successful)],
                     ),
                 },
@@ -323,7 +322,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.release_from_maintenance_mode.request: Expect(
                     EMPTY,
                     States.UnknownStatus,
-                    api={"release_from_maintenance_mode": ANY},
+                    api={"release_from_maintenance_mode": EMPTY},
                 ),
             },
         ),
@@ -334,8 +333,8 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.release_from_lockdown.request: Expect(
                     MISSION,
                     States.StoppingReturnHome,
-                    api={"release_from_lockdown": ANY},
-                    robot={"stop_mission": ANY},
+                    api={"release_from_lockdown": EMPTY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.action_requests.return_home.success: Expect(
                     EMPTY,
@@ -375,7 +374,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.GoingToLockdown,
-                    api={"send_to_lockdown": ControlMissionResponse(success=True)},
+                    api=LOCKDOWN_STARTED,
                 ),
             },
         ),
@@ -386,7 +385,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.stop_mission.request: Expect(
                     EMPTY,
                     States.GoingToRecharging,
-                    api={"stop_mission": ANY},
+                    api={"stop_mission": EMPTY},
                     mqtt=[mission_status(MissionStatus.Cancelled)],
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
@@ -439,7 +438,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.stop_mission.request: Expect(
                     EMPTY,
                     States.Recharging,
-                    api={"stop_mission": ANY},
+                    api={"stop_mission": EMPTY},
                     mqtt=[mission_status(MissionStatus.Cancelled)],
                 ),
                 events.async_events.robot_status_update: Expect(
@@ -466,7 +465,7 @@ def state_cases(events: Events) -> list[StateCases]:
             None,
             on={
                 events.api_requests.release_from_lockdown.request: Expect(
-                    EMPTY, States.ReturningHome, api={"release_from_lockdown": ANY}
+                    EMPTY, States.ReturningHome, api={"release_from_lockdown": EMPTY}
                 ),
                 events.action_requests.return_home.success: Expect(
                     EMPTY, States.Lockdown
@@ -491,7 +490,7 @@ def state_cases(events: Events) -> list[StateCases]:
             None,
             on={
                 events.api_requests.release_from_lockdown.request: Expect(
-                    EMPTY, States.Home, api={"release_from_lockdown": ANY}
+                    EMPTY, States.Home, api={"release_from_lockdown": EMPTY}
                 ),
             },
         ),
@@ -502,7 +501,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.release_from_lockdown.request: Expect(
                     EMPTY,
                     States.Monitor,
-                    api={"release_from_lockdown": ANY},
+                    api={"release_from_lockdown": EMPTY},
                     robot={"execute_mission": MISSION},
                     mqtt=[mission_status(MissionStatus.InProgress)],
                 ),
@@ -515,7 +514,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.async_events.polygon_update_ready: Expect(
                     POLYGONS,
                     States.GoingHomeToUpdateRobot,
-                    robot={"return_home": ANY},
+                    robot={"return_home": EMPTY},
                     param_after=POLYGONS,
                 ),
                 events.async_events.mission_ready: Expect(
@@ -528,7 +527,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 None: Expect(
                     EMPTY,
                     States.ReturningHome,
-                    robot={"return_home": ANY},
+                    robot={"return_home": EMPTY},
                 ),
             },
         ),
@@ -558,8 +557,8 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.return_home.request: Expect(
                     EMPTY,
                     States.ReturningHome,
-                    api={"return_home": ANY},
-                    robot={"return_home": ANY},
+                    api={"return_home": EMPTY},
+                    robot={"return_home": EMPTY},
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY, States.Lockdown, api=LOCKDOWN_STARTED
@@ -581,29 +580,29 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.stop_mission.request: Expect(
                     EMPTY,
                     States.StoppingPausedMission,
-                    api={"stop_mission": ANY},
-                    robot={"stop_mission": ANY},
+                    api={"stop_mission": EMPTY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.api_requests.resume_mission.request: Expect(
                     EMPTY,
                     States.Resuming,
-                    api={"resume_mission": ANY},
-                    robot={"resume_mission": ANY},
+                    api={"resume_mission": EMPTY},
+                    robot={"resume_mission": EMPTY},
                 ),
                 events.async_events.battery_below_mission_threshold: Expect(
-                    EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": ANY}
+                    EMPTY, States.StoppingGoToRecharge, robot={"stop_mission": EMPTY}
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.StoppingGoToLockdown,
                     api=LOCKDOWN_STARTED,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
                     States.StoppingDueToMaintenance,
                     api=MAINTENANCE_STARTED,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                 ),
             },
         ),
@@ -646,7 +645,7 @@ def state_cases(events: Events) -> list[StateCases]:
                     "retries left": Expect(
                         ERROR,
                         States.ReturningHome,
-                        robot={"return_home": ANY},
+                        robot={"return_home": EMPTY},
                         param=2,
                         param_after=1,
                     ),
@@ -663,13 +662,13 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.async_events.mission_ready: Expect(
                     MISSION,
                     States.StoppingReturnHome,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.api_requests.pause_mission.request: Expect(
                     EMPTY,
                     States.PausingReturnHome,
-                    api={"pause_mission": ANY},
-                    robot={"pause_mission": ANY},
+                    api={"pause_mission": EMPTY},
+                    robot={"pause_mission": EMPTY},
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
@@ -684,7 +683,7 @@ def state_cases(events: Events) -> list[StateCases]:
                     EMPTY,
                     States.StoppingReturnHomeDueToMaintenance,
                     api=MAINTENANCE_STARTED,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                 ),
             },
         ),
@@ -707,31 +706,31 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.async_events.polygon_update_ready: Expect(
                     POLYGONS,
                     States.GoingHomeToUpdateRobot,
-                    robot={"resume_mission": ANY},
+                    robot={"resume_mission": EMPTY},
                     param_after=POLYGONS,
                 ),
                 events.api_requests.resume_mission.request: Expect(
                     EMPTY,
                     States.ResumingReturnHome,
-                    api={"resume_mission": ANY},
-                    robot={"resume_mission": ANY},
+                    api={"resume_mission": EMPTY},
+                    robot={"resume_mission": EMPTY},
                 ),
                 events.async_events.mission_ready: Expect(
                     MISSION,
                     States.StoppingPausedReturnHome,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.GoingToLockdown,
-                    api={"send_to_lockdown": ANY},
-                    robot={"resume_mission": ANY},
+                    api=LOCKDOWN_STARTED,
+                    robot={"resume_mission": EMPTY},
                 ),
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY,
                     States.StoppingReturnHomeDueToMaintenance,
                     api=MAINTENANCE_STARTED,
-                    robot={"stop_mission": ANY},
+                    robot={"stop_mission": EMPTY},
                 ),
                 events.async_events.battery_below_mission_threshold: Expect(
                     EMPTY, States.ReturningHome
@@ -765,7 +764,7 @@ def state_cases(events: Events) -> list[StateCases]:
                     "available": Expect(
                         RobotStatus.Available,
                         States.ReturningHome,
-                        robot={"return_home": ANY},
+                        robot={"return_home": EMPTY},
                     ),
                     "teleoperation": Expect(
                         RobotStatus.TeleOperation, States.Maintenance
@@ -816,13 +815,13 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.release_intervention_needed.request: Expect(
                     EMPTY,
                     States.UnknownStatus,
-                    api={"release_intervention_needed": ANY},
+                    api={"release_intervention_needed": EMPTY},
                 ),
                 events.api_requests.return_home.request: Expect(
                     EMPTY,
                     States.ReturningHome,
-                    api={"return_home": ANY},
-                    robot={"return_home": ANY},
+                    api={"return_home": EMPTY},
+                    robot={"return_home": EMPTY},
                 ),
                 events.api_requests.set_maintenance_mode.request: Expect(
                     EMPTY, States.Maintenance, api=MAINTENANCE_STARTED
@@ -873,7 +872,7 @@ def state_cases(events: Events) -> list[StateCases]:
                 events.api_requests.send_to_lockdown.request: Expect(
                     EMPTY,
                     States.GoingToLockdown,
-                    api={"send_to_lockdown": ControlMissionResponse(success=True)},
+                    api=LOCKDOWN_STARTED,
                     async_events={"polygon_update_ready": POLYGONS},
                 ),
             },

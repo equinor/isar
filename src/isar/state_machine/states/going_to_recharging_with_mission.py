@@ -2,7 +2,6 @@ import isar.state_machine.states.going_to_lockdown_with_mission as GoingToLockdo
 import isar.state_machine.states.going_to_recharging as GoingToRecharging
 import isar.state_machine.states.intervention_needed as InterventionNeeded
 import isar.state_machine.states.recharging_with_mission as RechargingWithMission
-from isar.apis.models.models import ControlMissionResponse
 from isar.models.events import AbortedMission, EmptyMessage
 from isar.models.mqtt_queue import MissionResultStatus
 from isar.state_machine.output_events import OutputEvent
@@ -62,7 +61,7 @@ state: StateDef[AbortedMission] = StateDef(
                     side_effects=(
                         HandlerEffect(
                             OutputEvent.api_response(lambda a: a.stop_mission),
-                            lambda _, __: ControlMissionResponse(success=True),
+                            lambda _, __: EmptyMessage(),
                         ),
                         HandlerEffect(
                             OutputEvent.mqtt(lambda q: q.publish_mission_result),

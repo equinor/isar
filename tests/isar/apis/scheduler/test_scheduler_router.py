@@ -2,7 +2,6 @@ import re
 from http import HTTPStatus
 from typing import ClassVar
 from unittest import mock
-from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -47,9 +46,6 @@ mock_queue_timeout_error = mock.Mock(side_effect=EventTimeoutError)
 
 dummy_stopped_with_mission_id_control_mission_response = ControlMissionResponse(
     success=True
-)
-mock_return_control_mission_stop_wrong_id_response = mock.Mock(
-    return_value=ControlMissionResponse(success=False, failure_reason="")
 )
 
 
@@ -379,23 +375,6 @@ class TestStopMission:
         )
         assert response.status_code == HTTPStatus.CONFLICT
 
-    @mock.patch.object(
-        SchedulingUtilities, "_verify_valid_state", lambda self, event: None
-    )
-    @mock.patch.object(
-        SchedulingUtilities,
-        "_send_command",
-        mock_return_control_mission_stop_wrong_id_response,
-    )
-    def test_stop_mission_with_mission_id(self, client: TestClient) -> None:
-        response = client.post(
-            url=self.schedule_stop_mission_path,
-            json=jsonable_encoder(
-                {"mission_id": StopMissionDefinition(mission_id=str(uuid4()))}
-            ),
-        )
-        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
-
 
 class TestInfoRobotSettings:
     def test_info_robot_settings(self, client: TestClient) -> None:
@@ -524,24 +503,3 @@ class TestNonMissionEndpoints:
         response = client.post(url=path)
 
         assert response.status_code == HTTPStatus.CONFLICT
-
-    def test_maintenance_mode_failure_reason_returns_conflict(
-        self,
-        client: TestClient,
-        mocker: MockerFixture,
-    ) -> None:
-        mocker.patch.object(
-            SchedulingUtilities,
-            "_send_command",
-            return_value=ControlMissionResponse(
-                success=False,
-                failure_reason="Cannot enter maintenance mode",
-            ),
-        )
-
-        response = client.post(url="/schedule/maintenance-mode")
-
-        assert response.status_code == HTTPStatus.CONFLICT
-        assert response.json() == {
-            "detail": "Conflict attempting to set maintenance mode"
-        }
