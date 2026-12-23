@@ -1,6 +1,5 @@
 import isar.state_machine.states.intervention_needed as InterventionNeeded
 import isar.state_machine.states.maintenance as Maintenance
-from isar.apis.models.models import ControlMissionResponse
 from isar.models.events import AbortedMission, EmptyMessage, MissionCompleted
 from isar.models.mqtt_queue import MissionAborted, MissionResultStatus
 from isar.state_machine.output_events import OutputEvent
@@ -90,7 +89,7 @@ transition_and_stop_mission: TransitionDef[str, str] = TransitionDef(
     side_effects=(
         TransitionEffect(
             OutputEvent.api_response(lambda a: a.set_maintenance_mode),
-            lambda _: ControlMissionResponse(success=True),
+            lambda _: EmptyMessage(),
         ),
         TransitionEffect(
             OutputEvent.robot_request(lambda a: a.stop_mission),

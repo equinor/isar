@@ -118,27 +118,6 @@ def test_state_machine_ready_to_receive_mission(
     assert True
 
 
-def test_api_with_unsuccessful_return_home_stop(
-    mocker: MockerFixture, scheduling_utilities: SchedulingUtilities
-) -> None:
-    stopped_mission_response: ControlMissionResponse = ControlMissionResponse(
-        success=False, failure_reason="ISAR failed to stop mission"
-    )
-    mocker.patch.object(
-        SchedulingUtilities, "_verify_valid_state", lambda self, event: None
-    )
-    mocker.patch.object(
-        Event,
-        "consume_event",
-        return_value=stopped_mission_response,
-    )
-
-    with pytest.raises(HTTPException) as exception_details:
-        scheduling_utilities.stop_mission()
-
-    assert exception_details.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE.value
-
-
 CommandCase = tuple[
     Callable[[SchedulingUtilities], Any],
     Callable[[APIRequests], APIEvent],

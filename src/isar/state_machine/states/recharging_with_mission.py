@@ -5,8 +5,7 @@ import isar.state_machine.states.maintenance as Maintenance
 import isar.state_machine.states.monitor as Monitor
 import isar.state_machine.states.offline as Offline
 import isar.state_machine.states.recharging as Recharging
-from isar.apis.models.models import ControlMissionResponse
-from isar.models.events import AbortedMission
+from isar.models.events import AbortedMission, EmptyMessage
 from isar.models.mqtt_queue import MissionResultStatus
 from isar.state_machine.output_events import OutputEvent
 from isar.state_machine.state import (
@@ -76,7 +75,7 @@ state: StateDef[AbortedMission] = StateDef(
                     side_effects=(
                         HandlerEffect(
                             OutputEvent.api_response(lambda a: a.stop_mission),
-                            lambda _, __: ControlMissionResponse(success=True),
+                            lambda _, __: EmptyMessage(),
                         ),
                         _report_mission_cancelled,
                     ),

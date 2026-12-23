@@ -1,6 +1,5 @@
 import isar.state_machine.states.await_next_mission as AwaitNextMission
 import isar.state_machine.states.monitor as Monitor
-from isar.apis.models.models import ControlMissionResponse
 from isar.models.events import EmptyMessage
 from isar.models.mqtt_queue import MissionResultStatus
 from isar.state_machine.output_events import OutputEvent
@@ -64,7 +63,7 @@ transition_and_stop_mission_and_respond_to_api: TransitionDef[str, str] = Transi
         ),
         TransitionEffect(
             OutputEvent.api_response(lambda a: a.stop_mission),
-            lambda _: ControlMissionResponse(success=True),
+            lambda _: EmptyMessage(),
         ),
     ),
 )
