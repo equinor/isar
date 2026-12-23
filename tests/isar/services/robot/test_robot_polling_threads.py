@@ -134,7 +134,7 @@ def test_status_thread_publishes_changes_without_duplicates(
     mocker.patch.object(robot, "robot_status", side_effect=statuses)
 
     async_events = AsyncEvents()
-    trigger_spy = mocker.spy(async_events.robot_status_update, "trigger_event")
+    trigger_spy = mocker.spy(async_events.robot_status_update, "update")
     observed: list[tuple[RobotStatus | None, int]] = []
 
     signal_exit = _SyncSignalExit(

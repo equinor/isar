@@ -20,9 +20,8 @@ from isar.apis.security.authentication import Authenticator
 from isar.config.settings import settings
 from isar.models.events import Events
 from isar.modules import ApplicationContainer
-from isar.robot.function_thread import FunctionThread
 from isar.robot.robot_battery import RobotBatteryThread
-from isar.robot.robot_inspection_service import RobotInspectionService
+from isar.robot.robot_inspection_service import FunctionThread, RobotInspectionService
 from isar.robot.robot_service import RobotService
 from isar.robot.robot_status import RobotStatusThread
 from isar.services.service_connections.persistent_memory import Base

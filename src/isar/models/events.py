@@ -175,6 +175,7 @@ class RobotActionEvent[T1, T2, T3]:
     """
 
     def __init__(self, name: str) -> None:
+        self.name = name
         self.request: Event[T1] = Event("robot-" + name + "-request")
         self.success: Event[T2] = Event("robot-" + name + "-success")
         self.failure: Event[T3] = Event("robot-" + name + "-failure")
@@ -202,16 +203,16 @@ class RobotActionRequests:
             RobotActionEvent("return_home")
         )
         self.stop_mission: RobotActionEvent[
-            EmptyMessage, AbortedMission | MissionCompleted, EmptyMessage
+            EmptyMessage, AbortedMission | MissionCompleted, ErrorMessage
         ] = RobotActionEvent("stop_mission")
         self.pause_mission: RobotActionEvent[
-            EmptyMessage, EmptyMessage, EmptyMessage
+            EmptyMessage, EmptyMessage, ErrorMessage
         ] = RobotActionEvent("pause_mission")
         self.resume_mission: RobotActionEvent[
-            EmptyMessage, EmptyMessage, EmptyMessage
+            EmptyMessage, EmptyMessage, ErrorMessage
         ] = RobotActionEvent("resume_mission")
         self.update_exclusion_polygons: RobotActionEvent[
-            list[Polygon], EmptyMessage, EmptyMessage
+            list[Polygon], EmptyMessage, ErrorMessage
         ] = RobotActionEvent("update_exclusion_polygons")
 
 

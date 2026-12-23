@@ -19,7 +19,6 @@ class RobotStatusThread(Thread):
         self.robot_async_events: AsyncEvents = robot_async_events
         self.robot: RobotInterface = robot
         self.signal_exit: Event = signal_exit
-        self.robot_status_poll_interval: float = settings.ROBOT_API_STATUS_POLL_INTERVAL
         self.last_robot_status_poll_time: float = time.time()
         Thread.__init__(self, name="Robot status thread")
 
@@ -36,12 +35,9 @@ class RobotStatusThread(Thread):
                 if (
                     robot_status
                     and robot_status
-                    is not self.robot_async_events.robot_status_update.check()
+                    != self.robot_async_events.robot_status_update.check()
                 ):
-                    self.robot_async_events.robot_status_update.clear_event()
-                    self.robot_async_events.robot_status_update.trigger_event(
-                        robot_status
-                    )
+                    self.robot_async_events.robot_status_update.update(robot_status)
             except RobotException as e:
                 self.logger.error(f"Failed to retrieve robot status: {e}")
                 continue

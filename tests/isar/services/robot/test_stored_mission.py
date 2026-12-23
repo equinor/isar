@@ -8,6 +8,7 @@ import isar.state_machine.states.monitor as Monitor
 import isar.state_machine.states.stopping as Stopping
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Events, MissionCompleted
+from isar.robot.robot_actions import robot_start_mission
 from isar.robot.robot_service import RobotService
 from isar.state_machine.states_enum import States
 from robot_interface.models.exceptions.robot_exceptions import (
@@ -49,8 +50,13 @@ def test_stored_mission_is_forwarded_to_robot(
     transition = Monitor.transition_and_start_mission
 
     transition.run_effects(events, stored_mission)
-    success = service._start_mission_handler(
-        events.action_requests.execute_mission.request.consume_event()
+    mission_request = events.action_requests.execute_mission.request.consume_event()
+    assert mission_request is not None
+    success = service._handle_robot_action(
+        robot_start_mission,
+        events.action_requests.execute_mission,
+        mission_request,
+        send_success_response=False,
     )
 
     assert transition.state_definition.name == States.Monitor
@@ -68,12 +74,17 @@ def test_adapter_rejection_uses_normal_failure_channel(
     )
     response = service.action_requests.execute_mission
 
-    success = service._start_mission_handler(stored_mission)
+    success = service._handle_robot_action(
+        robot_start_mission,
+        response,
+        stored_mission,
+        send_success_response=False,
+    )
 
     assert not success
     assert response.failure.consume_event() == ErrorMessage(
         ErrorReason.RobotInfeasibleMissionException,
-        "Failed to initiate due to: Unknown stored routine",
+        "Unknown stored routine",
     )
     assert not response.success.has_event()
 

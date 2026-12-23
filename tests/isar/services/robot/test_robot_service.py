@@ -8,13 +8,15 @@ from pytest_mock import MockerFixture
 
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Events, MissionCompleted
-from isar.robot.robot_pause_mission import robot_pause_mission
-from isar.robot.robot_resume_mission import robot_resume_mission
-from isar.robot.robot_return_home import robot_return_home
+from isar.robot.robot_actions import (
+    robot_pause_mission,
+    robot_resume_mission,
+    robot_return_home,
+    robot_start_mission,
+    robot_stop_mission,
+    robot_update_exclusion_polygons,
+)
 from isar.robot.robot_service import RobotService
-from isar.robot.robot_start_mission import robot_start_mission
-from isar.robot.robot_stop_mission import robot_stop_mission
-from isar.robot.robot_update_exclusion_polygons import robot_update_exclusion_polygons
 from robot_interface.models.exceptions.robot_exceptions import (
     ErrorMessage,
     ErrorReason,
@@ -27,7 +29,6 @@ from robot_interface.models.mission.mission import Mission
 from robot_interface.models.mission.status import MissionStatus, TaskStatus
 from tests.test_mocks.robot_interface import (
     StubRobot,
-    StubRobotInitiateReturnHomeRaisesException,
     StubRobotMissionStatusRaisesException,
 )
 from tests.test_mocks.task import StubTask
@@ -39,33 +40,73 @@ def _make_robot_service(robot: StubRobot) -> tuple[RobotService, Events]:
     return service, events
 
 
-def test_mission_fails_to_schedule(
-    mocked_robot_service: RobotService, mission: Mission, mocker: MockerFixture
+@pytest.mark.parametrize("send_success_response", [True, False])
+@pytest.mark.parametrize("failed", [False, True], ids=["success", "failure"])
+def test_handle_robot_action_without_arg_reports_outcome(
+    mocked_robot_service: RobotService,
+    send_success_response: bool,
+    failed: bool,
 ) -> None:
-    mocker.patch(
-        "isar.robot.robot_service.robot_start_mission",
-        return_value=ErrorMessage(ErrorReason.RobotUnknownErrorException, "test"),
+    error = ErrorMessage(ErrorReason.RobotUnknownErrorException, "test")
+    event = mocked_robot_service.action_requests.pause_mission
+
+    success = mocked_robot_service._handle_robot_action(
+        lambda _exit, _robot, _logger: error if failed else None,
+        event,
+        send_success_response=send_success_response,
     )
 
-    success = mocked_robot_service._start_mission_handler(mission)
+    assert success is not failed
+    if failed:
+        assert event.failure.consume_event() == error
+        assert not event.success.has_event()
+    else:
+        assert not event.failure.has_event()
+        if send_success_response:
+            assert isinstance(event.success.consume_event(), EmptyMessage)
+        else:
+            assert not event.success.has_event()
 
-    assert not success
-    assert (
-        mocked_robot_service.action_requests.execute_mission.failure.consume_event()
-        == ErrorMessage(
-            ErrorReason.RobotUnknownErrorException, "Failed to initiate due to: test"
-        )
+
+@pytest.mark.parametrize("send_success_response", [True, False])
+@pytest.mark.parametrize("failed", [False, True], ids=["success", "failure"])
+def test_handle_robot_action_with_arg_reports_outcome(
+    mocked_robot_service: RobotService,
+    mission: Mission,
+    send_success_response: bool,
+    failed: bool,
+) -> None:
+    error = ErrorMessage(ErrorReason.RobotUnknownErrorException, "test")
+    received_args: list[Mission] = []
+    event = mocked_robot_service.action_requests.execute_mission
+
+    def action(
+        _exit: ThreadEvent,
+        _robot: object,
+        _logger: logging.Logger,
+        arg: Mission,
+    ) -> ErrorMessage | None:
+        received_args.append(arg)
+        return error if failed else None
+
+    success = mocked_robot_service._handle_robot_action(
+        action,
+        event,
+        mission,
+        send_success_response=send_success_response,
     )
 
-
-def test_mission_succeeds_to_schedule(
-    mocked_robot_service: RobotService, mission: Mission, mocker: MockerFixture
-) -> None:
-    mocker.patch("isar.robot.robot_service.robot_start_mission", return_value=None)
-
-    success = mocked_robot_service._start_mission_handler(mission)
-
-    assert success
+    assert received_args == [mission]
+    assert success is not failed
+    if failed:
+        assert event.failure.consume_event() == error
+        assert not event.success.has_event()
+    else:
+        assert not event.failure.has_event()
+        if send_success_response:
+            assert isinstance(event.success.consume_event(), EmptyMessage)
+        else:
+            assert not event.success.has_event()
 
 
 def test_mission_fails_to_stop(
@@ -86,7 +127,7 @@ def test_mission_fails_to_stop(
 
     asyncio.run(stop_mission())
 
-    assert isinstance(response.failure.consume_event(), EmptyMessage)
+    assert isinstance(response.failure.consume_event(), ErrorMessage)
     assert not response.success.has_event()
 
 
@@ -197,48 +238,6 @@ def test_monitor_mission_reports_outcome(
     assert response.failure.consume_event() == (error if failed else None)
 
 
-@pytest.mark.parametrize("action", ["pause", "resume"])
-@pytest.mark.parametrize("failed", [False, True], ids=["success", "failure"])
-def test_mission_control_reports_outcome(
-    mocked_robot_service: RobotService,
-    mocker: MockerFixture,
-    action: str,
-    failed: bool,
-) -> None:
-    mocker.patch(
-        f"isar.robot.robot_service.robot_{action}_mission",
-        return_value=(
-            ErrorMessage(ErrorReason.RobotUnknownErrorException, "test")
-            if failed
-            else None
-        ),
-    )
-    handler = getattr(mocked_robot_service, f"_{action}_mission_handler")
-    response = getattr(mocked_robot_service.action_requests, f"{action}_mission")
-    expected_event = response.failure if failed else response.success
-    unexpected_event = response.success if failed else response.failure
-
-    handler()
-
-    assert isinstance(expected_event.consume_event(), EmptyMessage)
-    assert not unexpected_event.has_event()
-
-
-def test_start_mission_reports_robot_already_home(
-    mocked_robot_service: RobotService, mocker: MockerFixture
-) -> None:
-    mocker.patch.object(
-        mocked_robot_service.robot,
-        "initiate_return_home",
-        side_effect=RobotAlreadyHomeException("test"),
-    )
-
-    success = mocked_robot_service._start_return_home_handler("id")
-
-    assert not success
-    assert mocked_robot_service.action_requests.return_home.success.has_event()
-
-
 def test_stop_mission_without_active_monitor_task_warns_and_succeeds(
     mocked_robot_service: RobotService, mocker: MockerFixture
 ) -> None:
@@ -293,18 +292,6 @@ def test_monitor_return_home_reports_failure_when_robot_mission_fails() -> None:
 
     failure = events.action_requests.return_home.failure.consume_event()
     assert failure is not None
-    assert events.action_requests.return_home.success.consume_event() is None
-
-
-def test_start_return_home_reports_failure_on_robot_exception() -> None:
-    service, events = _make_robot_service(StubRobotInitiateReturnHomeRaisesException())
-
-    started = service._start_return_home_handler("return-home-id")
-
-    assert started is False
-    failure = events.action_requests.return_home.failure.consume_event()
-    assert failure is not None
-    assert failure.error_reason == ErrorReason.RobotCommunicationException
     assert events.action_requests.return_home.success.consume_event() is None
 
 
@@ -515,22 +502,39 @@ def test_robot_start_mission_returns_error_on_exception(
     exception: RobotException,
 ) -> None:
     robot = StubRobot()
-    mocker.patch.object(robot, "initiate_mission", side_effect=exception)
+    initiate_mock = mocker.patch.object(
+        robot, "initiate_mission", side_effect=exception
+    )
 
     error = robot_start_mission(
         ThreadEvent(), robot, logging.getLogger("robot"), mission
     )
 
-    assert error == ErrorMessage(
-        error_reason=exception.error_reason,
-        error_description=exception.error_description,
+    assert initiate_mock.call_count == 1
+    assert error is not None
+    assert error.error_reason == exception.error_reason
+    assert exception.error_description in error.error_description
+
+
+def test_robot_return_home_treats_already_home_as_success(
+    mocker: MockerFixture,
+) -> None:
+    robot = StubRobot()
+    mocker.patch.object(
+        robot,
+        "initiate_return_home",
+        side_effect=RobotAlreadyHomeException("already home"),
     )
+
+    error = robot_return_home(
+        ThreadEvent(), robot, logging.getLogger("robot"), "return-home-id"
+    )
+    assert error is None
 
 
 @pytest.mark.parametrize(
     "exception",
     [
-        RobotAlreadyHomeException("already home"),
         RobotInfeasibleMissionException("infeasible"),
         RobotException(ErrorReason.RobotCommunicationException, "comm error"),
     ],
@@ -540,13 +544,15 @@ def test_robot_return_home_returns_error_on_exception(
     exception: RobotException,
 ) -> None:
     robot = StubRobot()
-    mocker.patch.object(robot, "initiate_return_home", side_effect=exception)
+    initiate_mock = mocker.patch.object(
+        robot, "initiate_return_home", side_effect=exception
+    )
 
     error = robot_return_home(
         ThreadEvent(), robot, logging.getLogger("robot"), "return-home-id"
     )
 
-    assert error == ErrorMessage(
-        error_reason=exception.error_reason,
-        error_description=exception.error_description,
-    )
+    assert initiate_mock.call_count == 1
+    assert error is not None
+    assert error.error_reason == exception.error_reason
+    assert exception.error_description in error.error_description
