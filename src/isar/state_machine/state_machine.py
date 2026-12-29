@@ -58,6 +58,7 @@ class StateMachine:
         )
 
         self.current_state: State = self._build_state(self._initial_transition)
+        self.events.current_state.update(self.current_state.name)
 
         self.state_metrics_publisher: StateMetricsPublisher = StateMetricsPublisher(
             current_state_provider=lambda: self.current_state.name
@@ -141,6 +142,7 @@ class StateMachine:
                     value=RobotStartupMode.Normal,
                 )
 
+        self.events.current_state.update(current_state.name)
         self.transitions_list.append(current_state.name)
         self.logger.info("State: %s", current_state.name)
         self.mqtt_queue.publish_isar_status(state_to_status(current_state.name))

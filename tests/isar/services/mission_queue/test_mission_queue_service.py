@@ -4,7 +4,16 @@ from pytest_mock import MockerFixture
 
 from isar.config.settings import settings
 from isar.models.events import EmptyMessage, Events
+from isar.models.mqtt_queue import (
+    IncomingMissionClaim,
+    MissionClaimRequest,
+    MissionClaimResponse,
+    MQTTQueueMessage,
+    SimpleMissionQueue,
+    SimpleMissionQueueEntry,
+)
 from isar.services.mission_queue.mission_queue_service import MissionQueueService
+from isar.state_machine.states_enum import States
 from robot_interface.models.mission.mission import Mission
 from robot_interface.models.mission.polygon import Polygon, Position2d
 from tests.wait import wait_until
@@ -258,6 +267,150 @@ def test_polygon_update_responds_and_overwrites_pending_update(
 
         assert polygon_ready_event.consume_event() == second_polygons
         assert polygon_ready_event.check() is None
+    finally:
+        service.stop()
+        service.join(timeout=5.0)
+
+
+def test_claim_mission_sends_mqttv5_request_retries_on_timeout_and_enqueues(
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.005)
+    mocker.patch.object(settings, "CLAIM_MISSION_MAX_JITTER", 0.0)
+    mocker.patch.object(settings, "CLAIM_MISSION_TIMEOUT", 0.05)
+    mocker.patch.object(settings, "CLAIM_MISSION_MAX_RETRIES", 2)
+
+    events = Events()
+    events.current_state.update(States.Home)
+    service = MissionQueueService(events)
+    ready_event = events.async_events.mission_ready
+
+    events.external_mission_queues["peer-1"] = SimpleMissionQueue(
+        isar_id="peer-1",
+        missions=[
+            SimpleMissionQueueEntry(
+                mission_id="m-first", weight=1.0, required_capabilities=[]
+            ),
+            SimpleMissionQueueEntry(
+                mission_id="m-tail", weight=2.0, required_capabilities=[]
+            ),
+        ],
+        total_weight=3.0,
+        asset_short_name=settings.PLANT_SHORT_NAME,
+        inspection_area_id=settings.INSPECTION_AREA_ID,
+    )
+
+    service.start()
+    try:
+        events.external_mission_queue_updated.trigger_event(EmptyMessage())
+
+        claim_messages: list[MQTTQueueMessage] = []
+
+        def collect_claims() -> bool:
+            while (msg := events.mqtt_queue.get()) is not None:
+                if msg.topic == "isar/peer-1/claim_mission":
+                    claim_messages.append(msg)
+            return len(claim_messages) >= 2
+
+        wait_until(collect_claims, timeout=5.0)
+
+        first_req = MissionClaimRequest.model_validate_json(claim_messages[0].payload)
+        retry_req = MissionClaimRequest.model_validate_json(claim_messages[1].payload)
+        assert first_req.mission_id == "m-tail"
+        assert retry_req.handover_id == first_req.handover_id
+        assert claim_messages[0].properties is not None
+        assert (
+            claim_messages[0].properties.ResponseTopic
+            == settings.TOPIC_ISAR_CLAIM_MISSION_RESPONSE
+        )
+        assert claim_messages[0].properties.CorrelationData == (
+            first_req.handover_id.encode("utf-8")
+        )
+
+        claimed = _mission("m-tail")
+        events.mission_claim_response.trigger_event(
+            MissionClaimResponse(
+                handover_id=first_req.handover_id,
+                accepted=True,
+                mission=claimed,
+            )
+        )
+
+        wait_until(
+            lambda: (m := ready_event.check()) is not None and m.id == "m-tail",
+            timeout=5.0,
+        )
+    finally:
+        service.stop()
+        service.join(timeout=5.0)
+
+
+def test_incoming_mission_claim_is_idempotent_and_rejects_missing(
+    mocker: MockerFixture,
+) -> None:
+    mocker.patch.object(settings, "FSM_SLEEP_TIME", 0.005)
+    mocker.patch.object(settings, "CLAIM_MISSION_CACHE_TTL", 30.0)
+
+    events = Events()
+    service = MissionQueueService(events)
+    schedule_event = events.api_requests.schedule_mission
+
+    service.start()
+    try:
+        for mission_id in ("m-ready", "m-queued"):
+            schedule_event.trigger_request(_mission(mission_id))
+            resp = schedule_event.response.consume_event(timeout=5)
+            assert resp is not None and resp.success is True
+
+        response_topic = "isar/peer-2/claim_mission_response"
+        claim = IncomingMissionClaim(
+            request=MissionClaimRequest(mission_id="m-queued", handover_id="h-1"),
+            response_topic=response_topic,
+            correlation_data=b"h-1",
+        )
+        events.incoming_mission_claim.trigger_event(claim)
+        # Send duplicate retry with same handover_id
+        events.incoming_mission_claim.trigger_event(claim)
+        # Send claim for a mission not in queue with a new handover_id
+        events.incoming_mission_claim.trigger_event(
+            IncomingMissionClaim(
+                request=MissionClaimRequest(mission_id="m-queued", handover_id="h-2"),
+                response_topic=response_topic,
+                correlation_data=b"h-2",
+            )
+        )
+
+        responses: list[tuple[bytes | None, MissionClaimResponse]] = []
+
+        def collect_responses() -> bool:
+            while (msg := events.mqtt_queue.get()) is not None:
+                if msg.topic == response_topic:
+                    corr = (
+                        getattr(msg.properties, "CorrelationData", None)
+                        if msg.properties is not None
+                        else None
+                    )
+                    responses.append(
+                        (corr, MissionClaimResponse.model_validate_json(msg.payload))
+                    )
+            return len(responses) >= 3
+
+        wait_until(collect_responses, timeout=5.0)
+
+        assert responses[0][0] == b"h-1"
+        assert responses[0][1].accepted is True
+        assert responses[0][1].mission is not None
+        assert responses[0][1].mission.id == "m-queued"
+
+        # Idempotent retry returns the same mission
+        assert responses[1][1].accepted is True
+        assert responses[1][1].mission is not None
+        assert responses[1][1].mission.id == "m-queued"
+
+        # Different handover_id for already-claimed mission is rejected
+        assert responses[2][0] == b"h-2"
+        assert responses[2][1].accepted is False
+        assert responses[2][1].mission is None
     finally:
         service.stop()
         service.join(timeout=5.0)

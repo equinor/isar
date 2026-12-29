@@ -4,7 +4,14 @@ from queue import Empty, Full, Queue, ShutDown
 from threading import Lock
 
 from isar.apis.models.models import ControlMissionResponse
-from isar.models.mqtt_queue import MissionCompletedStatus, MQTTQueue, SimpleMissionQueue
+from isar.models.mqtt_queue import (
+    IncomingMissionClaim,
+    MissionClaimResponse,
+    MissionCompletedStatus,
+    MQTTQueue,
+    SimpleMissionQueue,
+)
+from isar.state_machine.states_enum import States
 from robot_interface.models.exceptions.event_exceptions import (
     EventConflictError,
     EventTimeoutError,
@@ -48,7 +55,7 @@ class Event[T](Queue[T]):
                 raise EventTimeoutError
             return
 
-    def consume_event(self, timeout: int | None = None) -> T | None:
+    def consume_event(self, timeout: float | None = None) -> T | None:
         try:
             return self.get(block=timeout is not None, timeout=timeout)
         except Empty:
@@ -104,6 +111,13 @@ class Events:
             "external_mission_queue_updates"
         )
         self.external_mission_queues: dict[str, SimpleMissionQueue] = {}
+        self.incoming_mission_claim: Event[IncomingMissionClaim] = Event(
+            "incoming_mission_claim", maxsize=20
+        )
+        self.mission_claim_response: Event[MissionClaimResponse] = Event(
+            "mission_claim_response", maxsize=20
+        )
+        self.current_state: Event[States] = Event("current_state")
 
 
 class APIEvent[T1, T2]:

@@ -7,11 +7,12 @@ from typing import Literal, Self
 from paho.mqtt.client import MQTTMessage
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.properties import Properties
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 
 from isar.config.settings import settings
 from isar.models.status import IsarStatus
 from robot_interface.models.exceptions.robot_exceptions import ErrorMessage
+from robot_interface.models.mission.mission import Mission
 from robot_interface.models.mission.status import MissionStatus
 from robot_interface.models.mission.task import TASKS
 from robot_interface.telemetry.payloads import (
@@ -74,6 +75,24 @@ class SimpleMissionQueue:
     @classmethod
     def from_mqtt_message(cls, message: MQTTMessage) -> Self:
         return TypeAdapter(SimpleMissionQueue).validate_json(message.payload)
+
+
+class MissionClaimRequest(BaseModel):
+    mission_id: str
+    handover_id: str
+
+
+class MissionClaimResponse(BaseModel):
+    handover_id: str
+    accepted: bool
+    mission: Mission | None = None
+
+
+@dataclass(frozen=True)
+class IncomingMissionClaim:
+    request: MissionClaimRequest
+    response_topic: str
+    correlation_data: bytes | None = None
 
 
 class MQTTQueue:

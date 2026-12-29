@@ -131,6 +131,8 @@ def _start_threads(
         mqtt_queue=events.mqtt_queue,
         external_mission_queue_updated=events.external_mission_queue_updated,
         external_mission_queues=events.external_mission_queues,
+        incoming_mission_claim=events.incoming_mission_claim,
+        mission_claim_response=events.mission_claim_response,
     )
 
     mqtt_thread: Thread = Thread(
