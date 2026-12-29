@@ -18,6 +18,7 @@ class RobotInfoPublisher:
                 robot_model=robot_settings.ROBOT_MODEL,  # type: ignore
                 robot_serial_number=settings.SERIAL_NUMBER,
                 robot_asset=settings.PLANT_SHORT_NAME,
+                inspection_area_id=settings.INSPECTION_AREA_ID,
                 documentation=settings.DOCUMENTATION,
                 host=settings.API_HOST_VIEWED_EXTERNALLY,
                 port=settings.API_PORT,

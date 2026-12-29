@@ -171,6 +171,9 @@ class Settings(BaseSettings):
     # Shortname of the facility the robot is operating in
     PLANT_SHORT_NAME: str = Field(default="KAA")
 
+    # Inspection area ID
+    INSPECTION_AREA_ID: str = Field(default="")
+
     # Name of robot
     ROBOT_NAME: str = Field(default="Placebot")
 
