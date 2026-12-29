@@ -12,9 +12,11 @@ from paho.mqtt.client import Client
 from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
+from pydantic import ValidationError
 
 from isar.config.settings import settings
-from isar.models.mqtt_queue import MQTTQueue, MQTTQueueMessage
+from isar.models.events import EmptyMessage, Event
+from isar.models.mqtt_queue import MQTTQueue, MQTTQueueMessage, SimpleMissionQueue
 
 
 def _on_success(data: Details) -> None:
@@ -66,10 +68,21 @@ def _write_inline_certificate(certificate: str) -> str:
 
 
 class MqttClient:
-    def __init__(self, mqtt_queue: MQTTQueue) -> None:
+    def __init__(
+        self,
+        mqtt_queue: MQTTQueue,
+        external_mission_queue_updated: Event[EmptyMessage],
+        external_mission_queues: dict[str, SimpleMissionQueue],
+    ) -> None:
         self.logger = logging.getLogger("mqtt_client")
         self.logger.setLevel("INFO")
         self.mqtt_queue: MQTTQueue = mqtt_queue
+        self.external_mission_queue_updated: Event[EmptyMessage] = (
+            external_mission_queue_updated
+        )
+        self.external_mission_queues: dict[str, SimpleMissionQueue] = (
+            external_mission_queues
+        )
 
         username: str = settings.MQTT_USERNAME
         password: str = ""
@@ -102,8 +115,13 @@ class MqttClient:
 
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = self.on_disconnect
+        self.client.on_message = self.on_message
 
         self.client.username_pw_set(username=username, password=password)
+
+        # This next line is needed since settings.py adds the ISAR topic prefix to all topics
+        topic_suffix = settings.TOPIC_ISAR_QUEUE_UPDATED.rsplit("/", maxsplit=1)[-1]
+        self.queue_updated_topic: str = f"isar/+/{topic_suffix}"
 
     def _resolve_ca_certificate(self, dirname: str) -> str:
         """Determine which CA certificate to verify the broker certificate against.
@@ -156,6 +174,35 @@ class MqttClient:
         properties: Properties | None,
     ) -> None:
         self.logger.info(f"Connected: {reason_code}")
+        self.client.subscribe(self.queue_updated_topic)
+
+    def on_message(
+        self,
+        client: Client,
+        userdata: Any,
+        message: mqtt.MQTTMessage,
+    ) -> None:
+        if (
+            message.topic == settings.TOPIC_ISAR_QUEUE_UPDATED
+            or not mqtt.topic_matches_sub(self.queue_updated_topic, message.topic)
+        ):
+            return
+
+        try:
+            queue_update = SimpleMissionQueue.from_mqtt_message(message)
+        except ValidationError as e:
+            self.logger.warning(
+                "Received invalid queue update message on topic %s: %s",
+                message.topic,
+                e,
+            )
+            return
+
+        if queue_update.isar_id == settings.ISAR_ID:
+            return
+
+        self.external_mission_queues[queue_update.isar_id] = queue_update
+        self.external_mission_queue_updated.update(EmptyMessage())
 
     def on_disconnect(
         self,

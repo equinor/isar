@@ -207,6 +207,9 @@ class Settings(BaseSettings):
     TOPIC_ISAR_MISSION_QUEUE: str = Field(
         default="mission_queue", validate_default=True
     )
+    TOPIC_ISAR_QUEUE_UPDATED: str = Field(
+        default="queue_updated", validate_default=True
+    )
 
     # List of MQTT Topics Expiry
     MQTT_TELEMETRY_EXPIRY: int = Field(default=10)
@@ -238,6 +241,7 @@ class Settings(BaseSettings):
         "TOPIC_ISAR_INTERVENTION_NEEDED",
         "TOPIC_ISAR_MISSION_ABORTED",
         "TOPIC_ISAR_MISSION_QUEUE",
+        "TOPIC_ISAR_QUEUE_UPDATED",
     )
     @classmethod
     def prefix_isar_topics(cls, v: Any, info: ValidationInfo) -> str:

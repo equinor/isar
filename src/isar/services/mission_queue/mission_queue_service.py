@@ -1,12 +1,18 @@
+import json
 import logging
 import time
+from dataclasses import asdict
 from threading import Event as ThreadEvent
 from threading import Thread
 
 from isar.apis.models.models import ControlMissionResponse
 from isar.config.settings import settings
 from isar.models.events import APIEvent, EmptyMessage, Event, Events
-from isar.models.mqtt_queue import MQTTQueue
+from isar.models.mqtt_queue import (
+    MQTTQueue,
+    SimpleMissionQueue,
+    SimpleMissionQueueEntry,
+)
 from robot_interface.models.mission.mission import Mission
 from robot_interface.models.mission.polygon import Polygon
 from robot_interface.telemetry.payloads import MissionQueuePayload
@@ -38,9 +44,23 @@ class MissionQueueService(Thread):
     def stop(self) -> None:
         self.signal_exit.set()
 
+    @staticmethod
+    def _to_simple_queue_entry(mission: Mission) -> SimpleMissionQueueEntry:
+        required_capabilities = (
+            ["stored_mission"]
+            if mission.robot_mission_id is not None
+            else sorted({task.type.value for task in mission.tasks})
+        )
+        return SimpleMissionQueueEntry(
+            mission_id=mission.id,
+            weight=float(len(mission.tasks)),
+            required_capabilities=required_capabilities,
+        )
+
     def run(self) -> None:
         mission_queue: list[Mission] = []
         last_published_at: float = 0.0
+        last_published_queue_ids: list[str] = []
 
         while not self.signal_exit.wait(settings.FSM_SLEEP_TIME):
 
@@ -100,6 +120,31 @@ class MissionQueueService(Thread):
 
             if not self.mission_ready_event.has_event() and mission_queue:
                 self.mission_ready_event.trigger_event(mission_queue.pop(0))
+
+            current_transferable_queue_ids = [mission.id for mission in mission_queue]
+            if current_transferable_queue_ids != last_published_queue_ids:
+                simple_missions = [
+                    self._to_simple_queue_entry(mission) for mission in mission_queue
+                ]
+                self.mqtt_queue.publish(
+                    topic=settings.TOPIC_ISAR_QUEUE_UPDATED,
+                    payload=json.dumps(
+                        asdict(
+                            SimpleMissionQueue(
+                                isar_id=settings.ISAR_ID,
+                                missions=simple_missions,
+                                total_weight=sum(
+                                    mission.weight for mission in simple_missions
+                                ),
+                                asset_short_name=settings.PLANT_SHORT_NAME,
+                                inspection_area_id=settings.INSPECTION_AREA_ID,
+                            )
+                        )
+                    ),
+                    qos=1,
+                    retain=True,
+                )
+                last_published_queue_ids = current_transferable_queue_ids
 
             current_time = time.monotonic()
             if (

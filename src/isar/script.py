@@ -127,7 +127,11 @@ def _start_threads(
             inspections_callback
         )
 
-    mqtt_client: MqttClient = MqttClient(mqtt_queue=events.mqtt_queue)
+    mqtt_client: MqttClient = MqttClient(
+        mqtt_queue=events.mqtt_queue,
+        external_mission_queue_updated=events.external_mission_queue_updated,
+        external_mission_queues=events.external_mission_queues,
+    )
 
     mqtt_thread: Thread = Thread(
         target=mqtt_client.run, name="ISAR MQTT Client", daemon=True

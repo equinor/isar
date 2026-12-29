@@ -142,9 +142,10 @@ def test_delete_queued_mission_removes_mission_and_updates_mqtt(
 
         def drain_mqtt() -> bool:
             while (message := events.mqtt_queue.get()) is not None:
-                published_queues.append(
-                    json.loads(message.payload)["mission_queue_ids"]
-                )
+                if message.topic == settings.TOPIC_ISAR_MISSION_QUEUE:
+                    published_queues.append(
+                        json.loads(message.payload)["mission_queue_ids"]
+                    )
             return ["m-2"] in published_queues
 
         wait_until(drain_mqtt, timeout=5.0)

@@ -2,10 +2,12 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from queue import Empty, Full, Queue
-from typing import Literal
+from typing import Literal, Self
 
+from paho.mqtt.client import MQTTMessage
 from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.properties import Properties
+from pydantic import TypeAdapter
 
 from isar.config.settings import settings
 from isar.models.status import IsarStatus
@@ -52,6 +54,26 @@ class MissionResultStatus:
 class MissionAborted:
     mission_id: str
     reason: str
+
+
+@dataclass(frozen=True)
+class SimpleMissionQueueEntry:
+    mission_id: str
+    weight: float
+    required_capabilities: list[str]
+
+
+@dataclass(frozen=True)
+class SimpleMissionQueue:
+    isar_id: str
+    missions: list[SimpleMissionQueueEntry]
+    total_weight: float
+    asset_short_name: str
+    inspection_area_id: str
+
+    @classmethod
+    def from_mqtt_message(cls, message: MQTTMessage) -> Self:
+        return TypeAdapter(SimpleMissionQueue).validate_json(message.payload)
 
 
 class MQTTQueue:

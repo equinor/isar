@@ -4,7 +4,7 @@ from queue import Empty, Full, Queue, ShutDown
 from threading import Lock
 
 from isar.apis.models.models import ControlMissionResponse
-from isar.models.mqtt_queue import MissionCompletedStatus, MQTTQueue
+from isar.models.mqtt_queue import MissionCompletedStatus, MQTTQueue, SimpleMissionQueue
 from robot_interface.models.exceptions.event_exceptions import (
     EventConflictError,
     EventTimeoutError,
@@ -99,6 +99,11 @@ class Events:
         )
 
         self.mqtt_queue: MQTTQueue = MQTTQueue(maxsize=30)
+
+        self.external_mission_queue_updated: Event[EmptyMessage] = Event(
+            "external_mission_queue_updates"
+        )
+        self.external_mission_queues: dict[str, SimpleMissionQueue] = {}
 
 
 class APIEvent[T1, T2]:
