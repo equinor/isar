@@ -22,6 +22,10 @@ class Settings(BaseSettings):
 
     # The maximum number of pending missions
     MISSION_QUEUE_MAX_SIZE: int = Field(default=100)
+    CLAIM_MISSION_TIMEOUT: float = Field(default=5.0)
+    CLAIM_MISSION_MAX_RETRIES: int = Field(default=3)
+    CLAIM_MISSION_MAX_JITTER: float = Field(default=0.5)
+    CLAIM_MISSION_CACHE_TTL: float = Field(default=30.0)
 
     # Determines which robot package ISAR will attempt to import
     # Name must match with an installed python package in the local environment
@@ -171,6 +175,9 @@ class Settings(BaseSettings):
     # Shortname of the facility the robot is operating in
     PLANT_SHORT_NAME: str = Field(default="KAA")
 
+    # Inspection area ID
+    INSPECTION_AREA_ID: str = Field(default="")
+
     # Name of robot
     ROBOT_NAME: str = Field(default="Placebot")
 
@@ -204,6 +211,15 @@ class Settings(BaseSettings):
     TOPIC_ISAR_MISSION_QUEUE: str = Field(
         default="mission_queue", validate_default=True
     )
+    TOPIC_ISAR_QUEUE_UPDATED: str = Field(
+        default="queue_updated", validate_default=True
+    )
+    TOPIC_ISAR_CLAIM_MISSION: str = Field(
+        default="claim_mission", validate_default=True
+    )
+    TOPIC_ISAR_CLAIM_MISSION_RESPONSE: str = Field(
+        default="claim_mission_response", validate_default=True
+    )
 
     # List of MQTT Topics Expiry
     MQTT_TELEMETRY_EXPIRY: int = Field(default=10)
@@ -224,6 +240,13 @@ class Settings(BaseSettings):
 
     REQUIRED_ROLE: str = Field(default="Mission.Control")
 
+    @field_validator("PLANT_SHORT_NAME", "INSPECTION_AREA_ID")
+    @classmethod
+    def validate_mqtt_topic_segment(cls, v: str) -> str:
+        if any(char in v for char in ("/", "+", "#")):
+            raise ValueError("MQTT topic segments cannot contain '/', '+', or '#'")
+        return v
+
     @field_validator(
         "TOPIC_ISAR_STATUS",
         "TOPIC_ISAR_MISSION",
@@ -235,10 +258,20 @@ class Settings(BaseSettings):
         "TOPIC_ISAR_INTERVENTION_NEEDED",
         "TOPIC_ISAR_MISSION_ABORTED",
         "TOPIC_ISAR_MISSION_QUEUE",
+        "TOPIC_ISAR_CLAIM_MISSION",
+        "TOPIC_ISAR_CLAIM_MISSION_RESPONSE",
     )
     @classmethod
     def prefix_isar_topics(cls, v: Any, info: ValidationInfo) -> str:
         return f"isar/{info.data['ISAR_ID']}/{v}"
+
+    @field_validator("TOPIC_ISAR_QUEUE_UPDATED")
+    @classmethod
+    def format_queue_updated_topic(cls, v: Any, info: ValidationInfo) -> str:
+        isar_id = info.data.get("ISAR_ID", "")
+        plant = info.data.get("PLANT_SHORT_NAME", "")
+        area = info.data.get("INSPECTION_AREA_ID", "")
+        return f"isar/{isar_id}/{v}/{plant}/{area}"
 
     @property
     def allowed_auth_methods(self) -> list[str]:

@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 from pytest_mock import MockerFixture
 
-from isar.models.mqtt_queue import MQTTQueue
+from isar.models.events import EmptyMessage, Event
+from isar.models.mqtt_queue import IncomingMissionClaim, MissionClaimResponse, MQTTQueue
 from isar.services.service_connections.mqtt import mqtt_client
 from isar.services.service_connections.mqtt.mqtt_client import MqttClient
 
@@ -15,7 +16,15 @@ CERTIFICATE = (
 @pytest.fixture
 def client(mocker: MockerFixture) -> MqttClient:
     mocker.patch.object(mqtt_client.settings, "MQTT_SSL_ENABLED", False)
-    return MqttClient(mqtt_queue=MQTTQueue())
+    return MqttClient(
+        mqtt_queue=MQTTQueue(),
+        external_mission_queue_updated=Event[EmptyMessage](
+            "external_mission_queue_updates"
+        ),
+        external_mission_queues={},
+        incoming_mission_claim=Event[IncomingMissionClaim]("incoming_mission_claim"),
+        mission_claim_response=Event[MissionClaimResponse]("mission_claim_response"),
+    )
 
 
 class TestResolveCaCertificate:

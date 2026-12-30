@@ -54,6 +54,7 @@ class RobotInfoPayload(BaseModel):
     robot_model: str
     robot_serial_number: str
     robot_asset: str
+    inspection_area_id: str
     documentation: list[DocumentInfo]
     host: str
     port: int

@@ -3,6 +3,7 @@ import logging
 import os
 import time
 from tempfile import NamedTemporaryFile
+from threading import Event as ThreadEvent
 from typing import Any
 
 import backoff
@@ -12,9 +13,18 @@ from paho.mqtt.client import Client
 from paho.mqtt.enums import CallbackAPIVersion
 from paho.mqtt.properties import Properties
 from paho.mqtt.reasoncodes import ReasonCode
+from pydantic import ValidationError
 
-from isar.config.settings import settings
-from isar.models.mqtt_queue import MQTTQueue, MQTTQueueMessage
+from isar.config.settings import Settings, settings
+from isar.models.events import EmptyMessage, Event
+from isar.models.mqtt_queue import (
+    IncomingMissionClaim,
+    MissionClaimRequest,
+    MissionClaimResponse,
+    MQTTQueue,
+    MQTTQueueMessage,
+    SimpleMissionQueue,
+)
 
 
 def _on_success(data: Details) -> None:
@@ -66,12 +76,34 @@ def _write_inline_certificate(certificate: str) -> str:
 
 
 class MqttClient:
-    def __init__(self, mqtt_queue: MQTTQueue) -> None:
+    def __init__(
+        self,
+        mqtt_queue: MQTTQueue,
+        external_mission_queue_updated: Event[EmptyMessage],
+        external_mission_queues: dict[str, SimpleMissionQueue],
+        incoming_mission_claim: Event[IncomingMissionClaim],
+        mission_claim_response: Event[MissionClaimResponse],
+        config: Settings = settings,
+    ) -> None:
         self.logger = logging.getLogger("mqtt_client")
         self.logger.setLevel("INFO")
+        self._settings: Settings = config
+        self.signal_exit: ThreadEvent = ThreadEvent()
         self.mqtt_queue: MQTTQueue = mqtt_queue
+        self.external_mission_queue_updated: Event[EmptyMessage] = (
+            external_mission_queue_updated
+        )
+        self.external_mission_queues: dict[str, SimpleMissionQueue] = (
+            external_mission_queues
+        )
+        self.incoming_mission_claim: Event[IncomingMissionClaim] = (
+            incoming_mission_claim
+        )
+        self.mission_claim_response: Event[MissionClaimResponse] = (
+            mission_claim_response
+        )
 
-        username: str = settings.MQTT_USERNAME
+        username: str = self._settings.MQTT_USERNAME
         password: str = ""
         try:
             password = os.environ["ISAR_MQTT_PASSWORD"]
@@ -81,13 +113,13 @@ class MqttClient:
                 "with empty string as password."
             )
 
-        self.host: str = settings.MQTT_HOST
+        self.host: str = self._settings.MQTT_HOST
 
         # Fix for mqtt running on localhost in docker
         if "IS_DOCKER" in os.environ and self.host == "localhost":
             self.host = "host.docker.internal"
 
-        self.port: int = settings.MQTT_PORT
+        self.port: int = self._settings.MQTT_PORT
 
         self.client: Client = Client(
             protocol=mqtt.MQTTv5, callback_api_version=CallbackAPIVersion.VERSION2
@@ -97,13 +129,27 @@ class MqttClient:
 
         dirname = os.path.dirname(__file__)
 
-        if settings.MQTT_SSL_ENABLED:
+        if self._settings.MQTT_SSL_ENABLED:
             self.client.tls_set(ca_certs=self._resolve_ca_certificate(dirname))
 
         self.client.on_connect = self.on_connect
         self.client.on_disconnect = self.on_disconnect
+        self.client.on_message = self.on_message
 
         self.client.username_pw_set(username=username, password=password)
+
+        # This removes the ISAR_ID from the settings path
+        _, _, queue_updated_path = self._settings.TOPIC_ISAR_QUEUE_UPDATED.split(
+            "/", maxsplit=2
+        )
+        self.queue_updated_topic: str | None = (
+            f"isar/+/{queue_updated_path}"
+            if self._settings.INSPECTION_AREA_ID
+            else None
+        )
+
+    def stop(self) -> None:
+        self.signal_exit.set()
 
     def _resolve_ca_certificate(self, dirname: str) -> str:
         """Determine which CA certificate to verify the broker certificate against.
@@ -118,11 +164,11 @@ class MqttClient:
         str
             Path to the CA certificate to use.
         """
-        if settings.MQTT_CA_CERT:
-            return _write_inline_certificate(settings.MQTT_CA_CERT)
+        if self._settings.MQTT_CA_CERT:
+            return _write_inline_certificate(self._settings.MQTT_CA_CERT)
 
-        if settings.MQTT_CA_CERT_PATH:
-            return settings.MQTT_CA_CERT_PATH
+        if self._settings.MQTT_CA_CERT_PATH:
+            return self._settings.MQTT_CA_CERT_PATH
 
         return os.path.join(dirname, "../../../config/certs/ca-cert.pem")
 
@@ -130,7 +176,7 @@ class MqttClient:
         self.connect(host=self.host, port=self.port)
         self.client.loop_start()
 
-        while True:
+        while not self.signal_exit.is_set():
             time.sleep(0)  # avoid CPU spin
             if not self.client.is_connected():
                 continue
@@ -147,6 +193,8 @@ class MqttClient:
                 properties=item.properties,
             )
 
+        self.client.loop_stop()
+
     def on_connect(
         self,
         client: Any,
@@ -156,6 +204,82 @@ class MqttClient:
         properties: Properties | None,
     ) -> None:
         self.logger.info(f"Connected: {reason_code}")
+        if self.queue_updated_topic is not None:
+            self.client.subscribe(self.queue_updated_topic)
+        self.client.subscribe(self._settings.TOPIC_ISAR_CLAIM_MISSION, qos=1)
+        self.client.subscribe(self._settings.TOPIC_ISAR_CLAIM_MISSION_RESPONSE, qos=1)
+
+    def on_message(
+        self,
+        client: Client,
+        userdata: Any,
+        message: mqtt.MQTTMessage,
+    ) -> None:
+        if message.topic == self._settings.TOPIC_ISAR_CLAIM_MISSION:
+            self._handle_claim_request(message)
+            return
+
+        if message.topic == self._settings.TOPIC_ISAR_CLAIM_MISSION_RESPONSE:
+            self._handle_claim_response(message)
+            return
+
+        if (
+            self.queue_updated_topic is None
+            or message.topic == self._settings.TOPIC_ISAR_QUEUE_UPDATED
+            or not mqtt.topic_matches_sub(self.queue_updated_topic, message.topic)
+        ):
+            return
+
+        try:
+            queue_update = SimpleMissionQueue.from_mqtt_message(message)
+        except ValidationError as e:
+            self.logger.warning(
+                "Received invalid queue update message on topic %s: %s",
+                message.topic,
+                e,
+            )
+            return
+
+        if queue_update.isar_id == self._settings.ISAR_ID:
+            return
+
+        self.external_mission_queues[queue_update.isar_id] = queue_update
+        self.external_mission_queue_updated.update(EmptyMessage())
+
+    def _handle_claim_request(self, message: mqtt.MQTTMessage) -> None:
+        props = message.properties
+        response_topic: str | None = (
+            getattr(props, "ResponseTopic", None) if props is not None else None
+        )
+        if not response_topic:
+            self.logger.warning(
+                "Received mission claim request without MQTTv5 ResponseTopic"
+            )
+            return
+
+        correlation_data: bytes | None = getattr(props, "CorrelationData", None)
+        try:
+            claim_request = MissionClaimRequest.model_validate_json(message.payload)
+        except ValidationError as e:
+            self.logger.warning("Received invalid mission claim request: %s", e)
+            return
+
+        self.incoming_mission_claim.trigger_event(
+            IncomingMissionClaim(
+                request=claim_request,
+                response_topic=response_topic,
+                correlation_data=correlation_data,
+            )
+        )
+
+    def _handle_claim_response(self, message: mqtt.MQTTMessage) -> None:
+        try:
+            claim_response = MissionClaimResponse.model_validate_json(message.payload)
+        except ValidationError as e:
+            self.logger.warning("Received invalid mission claim response: %s", e)
+            return
+
+        self.mission_claim_response.trigger_event(claim_response)
 
     def on_disconnect(
         self,
