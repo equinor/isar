@@ -13,8 +13,9 @@ from paho.mqtt.reasoncodes import ReasonCode
 from pydantic import ValidationError
 from pytest_mock import MockerFixture
 
-from isar.config.settings import Settings
+from isar.config.settings import Settings, robot_settings
 from isar.models.events import Events
+from isar.services.mission_queue.mission_claiming import _has_required_capabilities
 from isar.services.mission_queue.mission_queue_service import MissionQueueService
 from isar.services.service_connections.mqtt import mqtt_client as mqtt_client_module
 from isar.services.service_connections.mqtt.mqtt_client import MqttClient
@@ -161,7 +162,6 @@ class IsarQueueInstance:
         area_id: str = "area-1",
         plant_short_name: str = "KAA",
         initial_state: States = States.Home,
-        capabilities: list[str] | None = None,
     ) -> None:
         self.config = Settings(
             ISAR_ID=isar_id,
@@ -181,7 +181,6 @@ class IsarQueueInstance:
         self.queue_service = MissionQueueService(
             self.events,
             config=self.config,
-            capabilities=capabilities if capabilities is not None else ["take_image"],
         )
         self.mqtt_client = MqttClient(
             mqtt_queue=self.events.mqtt_queue,
@@ -360,9 +359,10 @@ def test_dropped_claim_response_recovers_via_idempotent_retry(
         instance_b.stop()
 
 
-def test_claim_respects_robot_state_and_capabilities() -> None:
+def test_claim_respects_robot_state_and_capabilities(mocker: MockerFixture) -> None:
+    mocker.patch.object(robot_settings, "CAPABILITIES", ["take_image"])
     events = Events()
-    service = MissionQueueService(events, capabilities=["take_image"])
+    service = MissionQueueService(events)
 
     assert service._in_valid_state_to_claim_mission() is False
 
@@ -375,9 +375,14 @@ def test_claim_respects_robot_state_and_capabilities() -> None:
     events.current_state.update(States.ReturningHome)
     assert service._in_valid_state_to_claim_mission() is True
 
-    assert service._has_required_capabilities([]) is True
-    assert service._has_required_capabilities(["take_image"]) is True
-    assert service._has_required_capabilities(["take_thermal_image"]) is False
+    assert _has_required_capabilities([], robot_settings.CAPABILITIES) is True
+    assert (
+        _has_required_capabilities(["take_image"], robot_settings.CAPABILITIES) is True
+    )
+    assert (
+        _has_required_capabilities(["take_thermal_image"], robot_settings.CAPABILITIES)
+        is False
+    )
 
 
 @pytest.mark.parametrize(
